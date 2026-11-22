@@ -16,9 +16,12 @@ Mosquitto delivery, multi-provider routing, conflict-safe claims, a robot-side
 decision gate, and a serial actuator protocol. Phase 6 adds the optional
 tooling for one custom image-classification task: webcam dataset capture,
 session-based splits, fine-tuning of a small pretrained classifier, a locked
-test evaluation, and a `TASK=classification` mode on `real_server`. A local
-FastAPI dashboard reads the run artifacts and controls a live run without a
-build step or CDN. The firmware and the physical hand remain untested.
+test evaluation, and a `TASK=classification` mode on `real_server`. Phase 7
+adds a provider registry and adapters for edgegrip HTTP, SageMaker, Azure ML
+and Vertex AI, with environment-referenced credentials and a local-first
+router. A local FastAPI dashboard reads the run artifacts, controls a live run
+and manages the provider registry without a build step or CDN. The firmware and
+the physical hand remain untested.
 
 ## Architecture
 
@@ -48,16 +51,17 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | **5a — deployment harness** | Yes | Yes — token enforcement and client/provider token handling | **No real cloud deployment.** No VM was provisioned and no hosted endpoint was called. |
 | **5b — actuation** | Yes | Yes — stub actuator, fake device, serial path over a fake transport | **No real hardware.** The firmware sketch has never been compiled, flashed or run; hardware-gated tests skipped. |
 | **6 — custom classifier** | Yes | Yes — session split integrity, classification HTTP contract, low-score → `unknown` → `hold` with a fake classifier | **No real dataset, webcam capture or training run.** No photos were collected, no GPU/Colab/Kaggle job ran, and `docs/model_card.md` contains no accuracy number. |
-| **7 — local dashboard** | Yes | Yes — demo APIs, token gate, bind rules, run validation, mock-fault refusal, stop label | **No live camera or real run.** The demo UI was launched and a real headless-Chrome screenshot was captured; Playwright is not installed, so its optional test skipped. |
+| **7 — provider registry and adapters** | Yes | Yes — inline-secret rejection, auth headers, per-request SigV4 signing, task-id body checks, local_only routing, 401/403/429 handling, management API and Providers screen | **No real AWS/Azure/GCP account or endpoint.** SigV4 was signed with fake credentials against a local fake server; managed adapters were tested against a local JSON server. No hosted endpoint was called. |
+| **Dashboard — local UI** | Yes | Yes — demo APIs, token gate, bind rules, run validation, mock-fault refusal, stop label, provider management | **No live camera or real run.** The demo UI was launched and a real headless-Chrome screenshot was captured; Playwright is not installed, so its optional test skipped. |
 
 ## Test status
 
 Collected from the repository with `python -m pytest --collect-only -q`
-(109 tests). Statuses below are from the offline run in this workspace on
+(148 tests). Statuses below are from the offline run in this workspace on
 Windows 11 with Python 3.14.5:
 
 ```text
-93 passed, 16 skipped
+131 passed, 17 skipped
 ```
 
 <!-- TEST_TABLE_START -->
@@ -111,6 +115,14 @@ Windows 11 with Python 3.14.5:
 | TC6.2 | tests/test_phase6_classification.py | Skipped — needs a webcam and physical parts; capture is a manual step |
 | TC6.3 | tests/test_phase6_classification.py | Passed (2 tests) — classification contract over HTTP with a tiny fake classifier, offline |
 | TC6.4 | tests/test_phase6_classification.py | Passed (2 tests) — low top score becomes `unknown`; policy holds |
+| TC7.1 | tests/phase7/test_tc7_registry.py | Passed — schema validation, duplicate IDs, inline-secret rejection, safe public view and YAML round-trip |
+| TC7.2 | tests/phase7/test_tc7_auth.py | Passed (auth headers, bearer refresh, missing-SDK message); 1 real-account smoke test skipped |
+| TC7.3 | tests/phase7/test_tc7_auth.py | Passed — SigV4 signature differs per request (fake credentials, botocore) |
+| TC7.4 | tests/phase7/test_tc7_adapters.py | Passed — task_id in body and in the response echo; mismatch/missing rejected; edgegrip, Azure ML, Vertex, SageMaker |
+| TC7.5 | tests/phase7/test_tc7_router.py | Passed (2 tests) — `local_only` never calls a cloud provider; safe default with no local provider |
+| TC7.6 | tests/phase7/test_tc7_router.py | Passed (3 tests) — 401/403 AUTH_FAILURE alert and circuit open; 429 backoff then failover |
+| TC7.7 | tests/phase7/test_tc7_router.py | Passed (2 tests) — local-first ordering, cloud fallback, cost weight |
+| TC7.8 | tests/phase7/test_tc7_management.py | Passed (3 tests) — manager add/edit/remove, API test connection and health, no secret in files/API/logs, Providers screen |
 | UI | tests/test_ui_dashboard.py, tests/test_ui_live_source.py | Passed (13 tests); optional Playwright screenshot skipped — package not installed |
 | REAL-MODEL | tests/test_real_model.py | Skipped — RUN_REAL_MODEL not set; no model download or real inference run |
 <!-- TEST_TABLE_END -->
@@ -179,7 +191,51 @@ No dataset, training run or evaluation was produced in this repository. The
 model card therefore reports no accuracy. Any number you see there in the
 future came from a specific local dataset, not from this README.
 
-## Phase 7 — local dashboard
+## Phase 7 — provider registry and adapters
+
+The router can now be built from `providers.yaml` instead of a comma-separated
+URL list. The registry is opt-in: set `PROVIDERS_CONFIG` (or build the router
+through `providers.manager.ProviderManager`) and Phase 1–6 behavior is
+unchanged.
+
+```yaml
+version: 1
+providers:
+  - id: office-edge
+    type: edgegrip_http          # edgegrip_http | sagemaker | azureml | vertex
+    url: https://office-edge.example.ts.net/predict
+    auth:
+      type: static_token         # secret_env names an env var, never a value
+      secret_env: EDGEGRIP_OFFICE_TOKEN
+    tags: [local]                 # local | cloud
+    priority: 10
+    region: office
+    local_only_ok: true
+    cost_weight: 1.0
+```
+
+```bash
+# Validate the file (a bad inline secret is rejected, not ignored)
+python -c "from providers.registry import load_registry; print(load_registry('providers.yaml').public())"
+
+# Send a live run through the registry instead of --endpoints
+PROVIDERS_CONFIG=providers.yaml python live_run.py --duration 30 --fps 1 --source images
+```
+
+Provider adapters put the task id in the request body and require it in the
+response body; a missing or different id is rejected. `local_only` tasks are
+filtered to local-tagged providers before any network call, and fall to the
+safe-default path if none is healthy. Healthy local providers are preferred,
+then cost-weighted EWMA latency; cloud is a fallback for normal tasks. `401`
+and `403` are reported as AUTH_FAILURE with an alert and an open circuit;
+`429` backs off before failover. Cloud SDKs are optional extras in
+`requirements-providers.txt` and are imported lazily.
+
+Full setup, least-privilege IAM/roles, Tailscale office-server setup and TLS
+options: [docs/PROVIDERS.md](docs/PROVIDERS.md). Secret handling and rotation:
+[docs/SECURITY.md](docs/SECURITY.md).
+
+## Local dashboard
 
 ![Dashboard in demo mode](docs/screenshots/dashboard-demo.png)
 
@@ -292,6 +348,16 @@ write, or a device that never returns an ACK.
 - **Provider circuit state needs opt-in telemetry.** Runs launched from the
   dashboard set `ROUTER_TELEMETRY_PATH` automatically. For externally started
   runs, set it to the same JSONL path or the circuit state shows `unknown`.
+- **No real cloud provider was called.** The SageMaker, Azure ML and Vertex
+  adapters were exercised against local fake servers that checked auth headers
+  and task-id echoes. SigV4 signing used fake credentials. Real IAM roles,
+  managed identities, quotas and endpoint contracts still need a live account.
+- **No built-in TLS termination or mTLS.** HTTPS and mTLS depend on the
+  deployment (Tailscale, a reverse proxy, or the provider's managed endpoint).
+  The edgegrip adapter does not ship a client-certificate configuration.
+- **The provider registry is a local file.** It is not a secrets manager and
+  has no multi-writer locking. Concurrent edits from two dashboards can race;
+  the UI writes atomically but last write wins.
 
 ## Quickstart (Windows PowerShell)
 
@@ -340,8 +406,12 @@ Docker, broker, real-model and hardware commands are documented in
   [docs/hardware.md](docs/hardware.md) — serial protocol and hardware safety.
 - [docs/model_card.md](docs/model_card.md) — Phase 6 evaluation template; it is
   overwritten by `training/evaluate.py` after a real run.
-- [docs/UI.md](docs/UI.md) — dashboard APIs, demo mode, token/bind rules and
-  live-run controls.
+- [docs/UI.md](docs/UI.md) — dashboard APIs, demo mode, token/bind rules,
+  live-run controls and provider management.
+- [docs/PROVIDERS.md](docs/PROVIDERS.md) — adding each provider type,
+  least-privilege roles, Tailscale office setup, TLS/mTLS and rotation.
+- [docs/SECURITY.md](docs/SECURITY.md) — credential references, redaction,
+  rotation and deployment security rules.
 
 ## License
 

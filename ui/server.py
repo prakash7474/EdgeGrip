@@ -17,6 +17,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from providers.manager import ProviderManager
+from providers.registry import RegistryError
 from ui.data import (
     DEMO_BANNER,
     DemoSource,
@@ -78,6 +80,28 @@ class MockFaultRequest(BaseModel):
     ms: int = Field(1000, ge=0, le=30000)
 
 
+class ProviderUpsertRequest(BaseModel):
+    """Provider config from the management screen.
+
+    ``auth`` is validated by the registry so the same inline-secret rules
+    apply to API writes and to ``providers.yaml`` at startup.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str | None = None
+    type: str
+    url: str
+    auth: dict[str, Any]
+    tags: list[str] = Field(default_factory=list)
+    priority: int = 100
+    region: str = ""
+    local_only_ok: bool = True
+    cost_weight: float = 1.0
+    health_url: str = ""
+    timeout: float = 10.0
+
+
 def _index_html(demo: bool) -> str:
     try:
         text = INDEX_PATH.read_text(encoding="utf-8")
@@ -100,6 +124,7 @@ def create_app(
     mock_providers: list[str] | None = None,
     source: DemoSource | LiveSource | None = None,
     run_manager: RunManager | None = None,
+    provider_manager: ProviderManager | None = None,
     project_root: Path = PROJECT_ROOT,
 ) -> FastAPI:
     """Build the dashboard application.
@@ -117,10 +142,13 @@ def create_app(
         source = DemoSource() if demo else LiveSource(mock_providers=parsed_mocks)
     if run_manager is None:
         run_manager = RunManager(demo=demo, project_root=project_root, source=source)
+    if provider_manager is None:
+        provider_manager = ProviderManager()
 
     app = FastAPI(title="EdgeGrip local dashboard", version="1.0.0")
     app.state.source = source
     app.state.runs = run_manager
+    app.state.providers = provider_manager
     app.state.token_configured = bool(resolved_token)
     app.state.demo = demo
 
@@ -195,6 +223,65 @@ def create_app(
             return run_manager.stop()
         except RunBusyError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    # ------------------------------------------------------- provider registry
+    @app.get("/api/providers")
+    def providers_list() -> dict[str, Any]:
+        return provider_manager.list()
+
+    @app.get("/api/providers/{provider_id}")
+    def providers_get(provider_id: str) -> dict[str, Any]:
+        try:
+            return provider_manager.public(provider_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="provider not found") from exc
+
+    @app.post("/api/providers")
+    def providers_add(body: ProviderUpsertRequest) -> dict[str, Any]:
+        payload = body.model_dump()
+        if not payload.get("id"):
+            raise HTTPException(status_code=400, detail="id is required")
+        try:
+            return provider_manager.add(payload)
+        except RegistryError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.put("/api/providers/{provider_id}")
+    def providers_update(provider_id: str, body: ProviderUpsertRequest) -> dict[str, Any]:
+        try:
+            return provider_manager.update(provider_id, body.model_dump())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="provider not found") from exc
+        except RegistryError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.delete("/api/providers/{provider_id}")
+    def providers_remove(provider_id: str) -> dict[str, Any]:
+        try:
+            return provider_manager.remove(provider_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="provider not found") from exc
+
+    @app.post("/api/providers/{provider_id}/test")
+    def providers_test(provider_id: str) -> dict[str, Any]:
+        try:
+            return provider_manager.test(provider_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="provider not found") from exc
+
+    @app.get("/api/providers/{provider_id}/health")
+    def providers_health(provider_id: str) -> dict[str, Any]:
+        try:
+            return provider_manager.health(provider_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="provider not found") from exc
+
+    @app.post("/api/providers/{provider_id}/refresh")
+    def providers_refresh(provider_id: str) -> dict[str, Any]:
+        try:
+            return provider_manager.refresh(provider_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="provider not found") from exc
 
     @app.post("/api/mock/{provider}/{action}")
     def mock_fault(provider: str, action: str, body: MockFaultRequest) -> dict[str, Any]:

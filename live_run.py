@@ -894,8 +894,10 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     endpoints = resolve_endpoints(args.endpoints)
-    if not endpoints:
-        print("error: no provider endpoints. Pass --endpoints or set ROUTER_ENDPOINTS.", file=sys.stderr)
+    providers_config = os.getenv("PROVIDERS_CONFIG", "").strip()
+    if not endpoints and not providers_config:
+        print("error: no provider endpoints. Pass --endpoints, set ROUTER_ENDPOINTS, "
+              "or set PROVIDERS_CONFIG for the Phase 7 registry.", file=sys.stderr)
         return 2
 
     broker_host, broker_port = resolve_broker(args.broker)
@@ -953,15 +955,28 @@ def main(argv: list[str] | None = None) -> int:
 
     calls: list[ProviderCall] = []
     calls_lock = threading.Lock()
-    providers = [
-        RecordingProvider(
-            HTTPProvider(f"provider-{index}", endpoint,
-                         api_token=os.getenv("API_TOKEN", "").strip()),
-            calls,
-            calls_lock,
-        )
-        for index, endpoint in enumerate(endpoints)
-    ]
+    if providers_config:
+        # Phase 7 opt-in: the registry replaces the comma-separated URL list.
+        from providers.manager import ProviderManager
+
+        manager = ProviderManager(config_path=providers_config)
+        providers = [
+            RecordingProvider(adapter, calls, calls_lock)
+            for adapter in manager.build_adapters()
+        ]
+    else:
+        providers = [
+            RecordingProvider(
+                HTTPProvider(f"provider-{index}", endpoint,
+                             api_token=os.getenv("API_TOKEN", "").strip()),
+                calls,
+                calls_lock,
+            )
+            for index, endpoint in enumerate(endpoints)
+        ]
+    if not providers:
+        print("error: provider registry has no providers.", file=sys.stderr)
+        return 2
     router = Router(
         providers,
         recheck_interval_sec=float(os.getenv("ROUTER_RECHECK_INTERVAL_SEC", "5.0")),

@@ -42,6 +42,9 @@ required. Static assets and `/` are public; they reveal no run data.
 - Latency: canvas chart with p50/p95/p99 reference lines and a text summary.
 - Counts: sent, acked, applied, safe default, outbox depth, unconfirmed and
   discarded-by-reason.
+- Provider registry: add, edit, remove, test connection, refresh credentials,
+  health, auth status and local/cloud tags. Secret values are never displayed;
+  only the environment variable name and its configured/missing state are shown.
 - Event log: failover, retry, discard, NACK and provider errors.
 - Controls: validated run start/stop, local mock faults and a software stop.
 
@@ -116,6 +119,14 @@ never displays a fabricated score.
 | POST | `/api/run/start` | spawn `live_run.py` with validated parameters |
 | POST | `/api/run/stop` | stop that separate process |
 | POST | `/api/mock/{provider}/{fail\|slow\|reset}` | local mock control, confirmation required |
+| GET | `/api/providers` | sanitized provider registry, auth status and cached health |
+| POST | `/api/providers` | add a provider (validated like `providers.yaml`) |
+| GET | `/api/providers/{id}` | one sanitized provider |
+| PUT | `/api/providers/{id}` | edit a provider; the id cannot change |
+| DELETE | `/api/providers/{id}` | remove a provider; the environment secret is untouched |
+| POST | `/api/providers/{id}/test` | test connection and auth against the provider |
+| GET | `/api/providers/{id}/health` | run the health check and cache the result |
+| POST | `/api/providers/{id}/refresh` | refresh `bearer`/managed-identity credentials |
 | POST | `/api/stop` | software actuator stop, explicitly not an emergency stop |
 
 ### Run start body
@@ -140,6 +151,15 @@ with `shell=False`; it never accepts an arbitrary command.
 One run at a time. In live mode `POST /api/run/stop` terminates the child
 process; it is not a graceful in-flight drain. The child's stdout/stderr goes to
 `logs/ui/run_<id>.log`.
+
+### Provider management
+
+The registry screen and API write only sanitized fields to `providers.yaml`.
+The `auth.secret_env` value is an environment variable **name**; an inline
+secret is rejected with HTTP 400. Responses contain the name and a `configured`
+boolean, never the value. The file is written atomically. There is no
+multi-writer lock, so run one management UI per registry. See
+[PROVIDERS.md](PROVIDERS.md) and [SECURITY.md](SECURITY.md).
 
 ### Mock faults
 

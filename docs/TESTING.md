@@ -1,6 +1,6 @@
 # Testing
 
-Tests are split into six tiers. Only the offline tier runs without Docker,
+Tests are split into seven tiers. Only the offline tiers run without Docker,
 credentials, hardware, a webcam or a model download.
 
 ## 1. Offline tier
@@ -48,12 +48,13 @@ python -m scripts.check_docs
 Current offline result in this workspace (Windows 11, Python 3.14.5):
 
 ```text
-93 passed, 16 skipped
+131 passed, 17 skipped
 ```
 
 Skipped: 4 real-model tests, 6 Phase 2 broker tests, 1 Phase 3 broker test,
 2 Phase 5b hardware-gated tests, 1 optional PyBullet test, 1 Phase 6 webcam
-test and 1 optional Playwright screenshot test.
+test, 1 Phase 7 real-account smoke test and 1 optional Playwright screenshot
+test.
 
 ## 2. Broker tier (Docker)
 
@@ -199,7 +200,31 @@ python -m pytest tests/test_ui_dashboard.py -q
 A real demo screenshot was captured in this workspace with headless Chrome at
 `docs/screenshots/dashboard-demo.png`; it is demo data, not a measurement.
 
-## 6. Hardware-gated tier
+## 6. Provider registry and adapters tier (offline)
+
+These tests need no cloud account, Docker or network beyond loopback. They
+start local fake providers with `http.server` and check the request headers,
+the JSON/body contract and the task-id echo.
+
+```bash
+python -m pytest tests/phase7 -q
+# 38 passed, 1 skipped
+```
+
+The covered cases: schema validation and inline-secret rejection; static token,
+bearer, Azure key, Entra (fake credential), Google service account (fake
+credential) and SigV4 headers; SigV4 signature regeneration per request;
+task-id mismatch/missing rejection; `local_only` never reaching cloud; 401/403
+as AUTH_FAILURE with an open circuit; 429 backoff then failover; local-first
+routing and cloud fallback; cost weighting; provider management API and screen;
+and no secret in logs, API responses or `providers.yaml`.
+
+The skipped case is the real-account smoke test: it needs deployed AWS,
+Azure or GCP endpoints and live credentials. SigV4 needs the optional
+`botocore` package from `requirements-providers.txt`; if it is absent, TC7.3
+skips rather than substituting a homemade signer.
+
+## 7. Hardware-gated tier
 
 No test moves real hardware by default. The hardware cases only handshake,
 send `stop`, or check duplicate-stop idempotence.
@@ -255,6 +280,14 @@ The README test table is the authoritative ID-to-file map, checked by
 | TC6.2 | webcam capture (manual; skipped without a camera and physical parts) |
 | TC6.3 | classification HTTP contract with a tiny fake classifier |
 | TC6.4 | low top score → `unknown`; policy `hold` |
+| TC7.1 | provider schema, duplicate IDs, inline-secret rejection, safe public view |
+| TC7.2 | auth headers, bearer refresh, missing-SDK message; real-account smoke skipped |
+| TC7.3 | SigV4 signature regenerated per request (fake credentials) |
+| TC7.4 | task_id in body and response; mismatch/missing rejected; four adapter types |
+| TC7.5 | `local_only` never reaches cloud; safe default |
+| TC7.6 | 401/403 AUTH_FAILURE alert and circuit open; 429 backoff |
+| TC7.7 | local-first ordering, cloud fallback, cost weight |
+| TC7.8 | provider manager/API/screen and secret hygiene |
 | UI | dashboard APIs, token gate, bind rules, run/mock/stop controls, live artifact parsing |
 | REAL-MODEL | optional RT-DETR endpoint |
 
@@ -277,3 +310,9 @@ The README test table is the authoritative ID-to-file map, checked by
   run of the demo page.
 - That `POST /api/stop` cuts servo power. It is a software stop, not an
   emergency stop.
+- Real cloud credentials, IAM roles, managed identities, quotas or endpoint
+  behaviour. Phase 7 uses fake credentials and local fake servers.
+- mTLS or certificate rotation. TLS is delegated to the deployment (Tailscale,
+  reverse proxy or the provider's managed endpoint).
+- Provider-side least privilege. The IAM/role examples in
+  [PROVIDERS.md](PROVIDERS.md) are guidance, not verified tenant state.

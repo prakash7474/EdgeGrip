@@ -10,6 +10,7 @@
   let lastFrameObjectUrl = null;
   let loading = false;
   let frameLoading = false;
+  let editingProviderId = "";
 
   const authHeaders = (extra = {}) => {
     const headers = { Accept: "application/json", ...extra };
@@ -203,6 +204,108 @@
       addText(tile, "div", label, "count-label");
       addText(tile, "div", formatNumber(value), "count-value");
       container.appendChild(tile);
+    }
+  };
+
+  const setProviderMessage = (text, kind = "") => {
+    const message = $("provider-message");
+    message.textContent = text;
+    message.className = `control-message${kind ? ` ${kind}` : ""}`;
+  };
+
+  const providerPayload = () => ({
+    id: $("provider-id").value.trim(),
+    type: $("provider-type").value,
+    url: $("provider-url").value.trim(),
+    auth: {
+      type: $("provider-auth-type").value,
+      secret_env: $("provider-secret-env").value.trim(),
+    },
+    tags: [$("provider-tags").value],
+    priority: Number($("provider-priority").value),
+    region: $("provider-region").value.trim(),
+    cost_weight: Number($("provider-cost").value),
+    local_only_ok: $("provider-local-only-ok").checked,
+    health_url: $("provider-health-url").value.trim(),
+  });
+
+  const clearProviderForm = () => {
+    editingProviderId = "";
+    $("provider-form").reset();
+    $("provider-id").value = "";
+    $("provider-priority").value = "100";
+    $("provider-cost").value = "1";
+    $("provider-local-only-ok").checked = true;
+    $("provider-save").textContent = "Add provider";
+  };
+
+  const selectProviderForEdit = (provider) => {
+    editingProviderId = provider.id;
+    $("provider-id").value = provider.id || "";
+    $("provider-type").value = provider.type || "edgegrip_http";
+    $("provider-url").value = provider.url || "";
+    $("provider-auth-type").value = provider.auth?.type || "static_token";
+    $("provider-secret-env").value = provider.auth?.secret_env || "";
+    $("provider-tags").value = (provider.tags || ["local"])[0];
+    $("provider-priority").value = provider.priority ?? 100;
+    $("provider-region").value = provider.region || "";
+    $("provider-cost").value = provider.cost_weight ?? 1;
+    $("provider-local-only-ok").checked = provider.local_only_ok !== false;
+    $("provider-health-url").value = provider.health_url || "";
+    $("provider-save").textContent = "Save changes";
+  };
+
+  const renderProviderRegistry = (payload) => {
+    const container = $("provider-registry");
+    container.replaceChildren();
+    const providers = payload.providers || [];
+    if (!providers.length) {
+      addText(container, "p", "No providers configured. providers.yaml is loaded at startup.", "muted");
+      return;
+    }
+    for (const provider of providers) {
+      const card = document.createElement("article");
+      card.className = "provider registry-provider";
+      const head = document.createElement("div");
+      head.className = "provider-head";
+      addText(head, "span", provider.id, "provider-name");
+      addText(head, "span", (provider.tags || []).join("/") || "untagged", "tag");
+      addText(head, "span", provider.type, "muted");
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "button ghost small";
+      edit.textContent = "Edit";
+      edit.addEventListener("click", () => {
+        selectProviderForEdit(provider);
+        setProviderMessage(`Editing ${provider.id}.`, "ok");
+      });
+      head.appendChild(edit);
+      card.appendChild(head);
+
+      const metrics = document.createElement("div");
+      metrics.className = "provider-metrics";
+      const auth = provider.auth_status || provider.auth || {};
+      addText(metrics, "span", `auth ${auth.type || "unknown"}`, "muted");
+      addText(metrics, "span", `secret env ${provider.auth?.secret_env || "—"}`, "muted");
+      addText(metrics, "span", auth.configured ? "configured" : "missing env", auth.configured ? "state state-healthy" : "state state-failed");
+      addText(metrics, "span", auth.last_error ? "auth error" : "auth ok", auth.last_error ? "state state-failed" : "state state-healthy");
+      if (provider.health && provider.health.healthy !== undefined) {
+        addText(metrics, "span", provider.health.healthy ? "health ok" : "health failed", provider.health.healthy ? "state state-healthy" : "state state-failed");
+      }
+      card.appendChild(metrics);
+      addText(card, "p", provider.url, "muted");
+      container.appendChild(card);
+    }
+  };
+
+  const loadProviderRegistry = async () => {
+    try {
+      const payload = await api("/api/providers");
+      renderProviderRegistry(payload);
+    } catch (error) {
+      if (error.message !== "API token required") {
+        setProviderMessage(`Registry unavailable: ${error.message}`, "error");
+      }
     }
   };
 
@@ -433,6 +536,35 @@
     }
   };
 
+  const providerAction = async (action) => {
+    const id = editingProviderId || $("provider-id").value.trim();
+    if (!id) {
+      setProviderMessage("Select a provider or enter its ID.", "error");
+      return;
+    }
+    try {
+      const result = await postJson(`/api/providers/${encodeURIComponent(id)}/${action}`, {});
+      if (action === "test") {
+        const auth = result.auth || {};
+        setProviderMessage(
+          `${id}: ${result.ok ? "connection ok" : "connection failed"} · ` +
+          `${auth.configured ? "auth configured" : "auth missing"}` +
+          `${result.status_code ? ` · HTTP ${result.status_code}` : ""}` +
+          `${result.detail ? ` · ${result.detail}` : ""}`,
+          result.ok ? "ok" : "error"
+        );
+      } else {
+        setProviderMessage(
+          `${id}: credentials ${result.ok ? "refreshed" : "not refreshed"}`,
+          result.ok ? "ok" : "error"
+        );
+      }
+      await loadProviderRegistry();
+    } catch (error) {
+      setProviderMessage(`${action} failed: ${error.message}`, "error");
+    }
+  };
+
   const setMessage = (text, kind = "") => {
     const message = $("control-message");
     message.textContent = text;
@@ -518,6 +650,56 @@
       }
     });
 
+    $("provider-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const payload = providerPayload();
+      if (!payload.id) {
+        setProviderMessage("Provider ID is required.", "error");
+        return;
+      }
+      try {
+        if (editingProviderId) {
+          await api(`/api/providers/${encodeURIComponent(editingProviderId)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          setProviderMessage(`Saved ${payload.id}.`, "ok");
+        } else {
+          await postJson("/api/providers", payload);
+          setProviderMessage(`Added ${payload.id}.`, "ok");
+        }
+        clearProviderForm();
+        await loadProviderRegistry();
+      } catch (error) {
+        setProviderMessage(`Save rejected: ${error.message}`, "error");
+      }
+    });
+
+    $("provider-remove").addEventListener("click", async () => {
+      const id = editingProviderId || $("provider-id").value.trim();
+      if (!id) {
+        setProviderMessage("Select a provider or enter its ID.", "error");
+        return;
+      }
+      if (!window.confirm(`Remove provider ${id}? The environment secret is not deleted.`)) return;
+      try {
+        await api(`/api/providers/${encodeURIComponent(id)}`, { method: "DELETE" });
+        setProviderMessage(`Removed ${id}.`, "ok");
+        clearProviderForm();
+        await loadProviderRegistry();
+      } catch (error) {
+        setProviderMessage(`Remove rejected: ${error.message}`, "error");
+      }
+    });
+
+    $("provider-test").addEventListener("click", () => providerAction("test"));
+    $("provider-refresh").addEventListener("click", () => providerAction("refresh"));
+    $("provider-clear").addEventListener("click", () => {
+      clearProviderForm();
+      setProviderMessage("Form cleared.");
+    });
+
     $("auth-form").addEventListener("submit", (event) => {
       event.preventDefault();
       token = $("auth-token").value.trim();
@@ -564,8 +746,10 @@
     }
     await loadAll();
     await loadFrame();
+    await loadProviderRegistry();
     setInterval(loadAll, 2000);
     setInterval(loadFrame, 1000);
+    setInterval(loadProviderRegistry, 5000);
   };
 
   boot();

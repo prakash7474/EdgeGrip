@@ -67,6 +67,13 @@ class CircuitBreaker:
                 self.state = "open"
                 self.opened_at = time.time()
 
+    def force_open(self):
+        """Open immediately, e.g. after a credential failure that will not heal."""
+        with self.lock:
+            self.failures = max(self.failures, self.failure_threshold)
+            self.state = "open"
+            self.opened_at = time.time()
+
 
 def _accepts_kwarg(fn: Any, name: str) -> bool:
     """Return True when ``fn`` can be called with keyword ``name``.
@@ -87,7 +94,8 @@ class Router:
                  recheck_interval_sec: float = 5.0, window_size: int = 10,
                  failure_threshold: int = 3, cooldown_sec: float = 10.0,
                  ewma_alpha: float = 0.3, conflict_store: Any = None,
-                 min_attempt_timeout_sec: float = DEFAULT_MIN_ATTEMPT_TIMEOUT_SEC):
+                 min_attempt_timeout_sec: float = DEFAULT_MIN_ATTEMPT_TIMEOUT_SEC,
+                 rate_limit_backoff_sec: float = 0.25):
         if not providers:
             raise ValueError("No providers configured")
         self.providers = providers
@@ -97,6 +105,8 @@ class Router:
         self.ewma_alpha = float(ewma_alpha)
         self.conflict_store = conflict_store
         self.min_attempt_timeout_sec = float(min_attempt_timeout_sec)
+        self.rate_limit_backoff_sec = max(0.0, float(rate_limit_backoff_sec))
+        self._rate_limit_delay = self.rate_limit_backoff_sec
         self._healthy_cache: Dict[str, bool] = {p.name: True for p in providers}
         self._last_check: Dict[str, float] = {p.name: 0.0 for p in providers}
         self._ewma: Dict[str, float] = {p.name: float('inf') for p in providers}
@@ -157,17 +167,54 @@ class Router:
             cached = self._healthy_cache.get(provider.name, True)
         return cached
 
-    def _order_providers(self):
+    @staticmethod
+    def _is_cloud(provider: Provider) -> bool:
+        tags = getattr(provider, "tags", None) or []
+        return "cloud" in tags
+
+    def _order_providers(self, local_only: bool = False):
         healthy_list = []
         unhealthy_list = []
         for idx, p in enumerate(self.providers):
+            # A local_only task never sees a cloud provider in its candidate
+            # list, even when every local provider is unhealthy.
+            if local_only and (self._is_cloud(p) or not getattr(p, "local_only_ok", True)):
+                continue
             if self.is_healthy(p) and self._cb.get(p.name).allow_request():
                 healthy_list.append((idx, p))
             else:
                 unhealthy_list.append((idx, p))
-        healthy_list_sorted = sorted(healthy_list, key=lambda x: (self._ewma.get(x[1].name, float('inf')), x[0]))
+
+        def healthy_key(item):
+            idx, provider = item
+            cost = float(getattr(provider, "cost_weight", 1.0) or 1.0)
+            ewma = self._ewma.get(provider.name, float('inf'))
+            # Healthy local providers always precede cloud providers. Within a
+            # group, cost-weighted EWMA and then priority/declaration order win.
+            return (
+                1 if self._is_cloud(provider) else 0,
+                ewma * cost,
+                int(getattr(provider, "priority", 0) or 0),
+                idx,
+            )
+
+        healthy_list_sorted = sorted(healthy_list, key=healthy_key)
         unhealthy_list_sorted = sorted(unhealthy_list, key=lambda x: x[0])
         return [p for _, p in healthy_list_sorted] + [p for _, p in unhealthy_list_sorted]
+
+    @staticmethod
+    def _task_is_local_only(task_context: Any) -> bool:
+        if task_context is None:
+            return False
+        if isinstance(task_context, dict):
+            if bool(task_context.get("local_only")):
+                return True
+            tags = task_context.get("tags") or []
+            return "local_only" in tags
+        if bool(getattr(task_context, "local_only", False)):
+            return True
+        tags = getattr(task_context, "tags", None) or []
+        return "local_only" in tags
 
     def _attempt_timeout(self, deadline: float, remaining_providers: int) -> float | None:
         """Divide the remaining deadline across the providers still to try.
@@ -212,7 +259,8 @@ class Router:
         failover_start = None
         failover_time_ms = None
         attempt_timeouts_ms: List[float] = []
-        ordered = self._order_providers()
+        local_only = self._task_is_local_only(task_context)
+        ordered = self._order_providers(local_only=local_only)
         req_task_id = None
         deadline = 0.0
         if task_context is not None:
@@ -222,6 +270,19 @@ class Router:
             else:
                 req_task_id = getattr(task_context, "task_id", None)
                 deadline = float(getattr(task_context, "deadline", 0.0) or 0.0)
+        if local_only and not ordered:
+            # The safe default path: never send a local_only task to cloud just
+            # because no local provider is available.
+            self._emit("provider_result", provider="none", ok=False,
+                       error="local_only_no_local_provider", attempts=0)
+            return RouterResult(
+                ok=False, label=None, provider="none",
+                latency_ms=round((time.perf_counter() - total_start) * 1000.0, 3),
+                attempts=0, errors=["local_only_no_local_provider"],
+                failover_time_ms=None,
+                task_id=str(req_task_id) if req_task_id is not None else None,
+                decision="safe_default", attempt_timeouts_ms=[],
+            )
         if deadline and time.time() >= deadline:
             return RouterResult(
                 ok=False, label=None, provider="none",
@@ -268,6 +329,7 @@ class Router:
                     latency_ms = round((time.perf_counter() - total_start) * 1000.0, 3)
                     if cb:
                         cb.record_success()
+                    self._rate_limit_delay = self.rate_limit_backoff_sec
                     with self._lock:
                         old = self._ewma.get(provider.name, latency_ms)
                         self._ewma[provider.name] = self.ewma_alpha * latency_ms + (1 - self.ewma_alpha) * old
@@ -299,14 +361,46 @@ class Router:
                         score=getattr(res, "score", None),
                     )
                 else:
-                    errors.append(f"{provider.name}:{res.error or 'failed'}")
+                    error = str(res.error or "failed")
+                    auth_failure = (
+                        error == "auth_failure"
+                        or getattr(res, "status_code", None) in (401, 403)
+                    )
+                    if auth_failure:
+                        errors.append(f"{provider.name}:auth_failure")
+                        if cb:
+                            cb.force_open()
+                        LOG.warning(
+                            "Provider %s authentication failure (HTTP %s); circuit opened. "
+                            "Check credential references and rotate, do not retry blindly.",
+                            provider.name, getattr(res, "status_code", None),
+                        )
+                        self._emit(
+                            "auth_failure", provider=provider.name,
+                            status_code=getattr(res, "status_code", None),
+                            severity="critical", attempts=attempts,
+                            task_id=str(req_task_id) if req_task_id is not None else None,
+                        )
+                        continue
+                    errors.append(f"{provider.name}:{error}")
                     if cb:
                         cb.record_failure()
                     self._emit(
                         "provider_result", provider=provider.name, ok=False,
-                        error=str(res.error or "failed"),
+                        error=error,
                         circuit=cb.state if cb else "unknown", attempts=attempts,
                     )
+                    if error == "rate_limited":
+                        # Back off before trying the next provider, bounded by
+                        # the task deadline and a hard cap.
+                        delay = min(self._rate_limit_delay, 5.0)
+                        if deadline:
+                            delay = min(delay, max(0.0, deadline - time.time()))
+                        if idx < len(ordered) - 1 and delay > 0:
+                            time.sleep(delay)
+                        self._rate_limit_delay = min(
+                            max(self.rate_limit_backoff_sec, self._rate_limit_delay * 2), 5.0
+                        )
                     continue
             except Exception as e:
                 errors.append(f"{provider.name}:{e}")
@@ -322,4 +416,5 @@ class Router:
         return RouterResult(ok=False, label=None, provider="none", latency_ms=latency_ms,
                             attempts=attempts, errors=errors, failover_time_ms=failover_time_ms,
                             task_id=str(req_task_id) if req_task_id is not None else None,
+                            decision="safe_default" if local_only else None,
                             attempt_timeouts_ms=attempt_timeouts_ms)

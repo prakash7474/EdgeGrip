@@ -1,0 +1,11 @@
+# Phase 7 provider registry.
+#
+# Secrets are NEVER written here. auth.secret_env names an environment
+# variable; the value is read at request time and is never logged or returned.
+# See docs/PROVIDERS.md for complete examples and docs/SECURITY.md for rotation.
+#
+# The empty list preserves Phase 1-6 behavior. The worker only reads this file
+# when PROVIDERS_CONFIG is set (or you build the router through
+# providers.manager.ProviderManager).
+version: 1
+providers: []

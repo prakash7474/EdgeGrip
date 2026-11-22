@@ -14,6 +14,8 @@ class ProviderResult:
     provider_name: str = ""
     status_code: int | None = None
     task_id: str | None = None
+    # ``Retry-After`` guidance for a 429, when the provider sends one.
+    retry_after: float | None = None
     # Confidence of the winning label when the provider reports one. Used by
     # the Phase 5b actuation policy; None means "not reported".
     score: float | None = None

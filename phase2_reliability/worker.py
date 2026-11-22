@@ -101,6 +101,21 @@ class Worker:
                 except Exception:
                     pass
             return self.router
+        # Phase 7 is opt-in: only PROVIDERS_CONFIG switches the worker to the
+        # registry. Without it, Phase 1-6 endpoint behavior is unchanged.
+        providers_config = os.getenv("PROVIDERS_CONFIG", "").strip()
+        if providers_config:
+            from providers.adapters import build_adapters
+            from providers.registry import load_registry
+
+            registry = load_registry(providers_config)
+            providers = build_adapters(registry.providers)
+            if not providers:
+                raise ValueError(f"provider registry {providers_config} has no providers")
+            from phase3_router.config import get_recheck_interval_sec
+            self.router = Router(providers, recheck_interval_sec=get_recheck_interval_sec(),
+                                 conflict_store=self.conflict_store)
+            return self.router
         endpoints = self.provider_endpoints
         if not endpoints:
             # try env

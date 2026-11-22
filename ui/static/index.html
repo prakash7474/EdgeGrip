@@ -46,6 +46,76 @@
       <div id="providers" class="providers"></div>
     </section>
 
+    <section class="panel provider-admin-panel" aria-labelledby="provider-admin-title">
+      <div class="panel-head">
+        <h2 id="provider-admin-title">Provider registry</h2>
+        <span class="muted">env-var references only · no secrets displayed</span>
+      </div>
+      <p class="muted">Add, edit, remove and test providers. The secret column is the
+        <em>name</em> of an environment variable; a value pasted here is rejected.</p>
+
+      <form id="provider-form" class="provider-form">
+        <label>ID
+          <input id="provider-id" name="id" type="text" required pattern="[A-Za-z0-9_.-]+" placeholder="office-edge">
+        </label>
+        <label>Type
+          <select id="provider-type" name="type">
+            <option value="edgegrip_http">edgegrip_http</option>
+            <option value="sagemaker">sagemaker</option>
+            <option value="azureml">azureml</option>
+            <option value="vertex">vertex</option>
+          </select>
+        </label>
+        <label class="wide">URL (must end in /predict or be the provider invoke URL)
+          <input id="provider-url" name="url" type="url" required placeholder="http://100.64.0.5:8001/predict">
+        </label>
+        <label>Auth type
+          <select id="provider-auth-type" name="auth_type">
+            <option value="static_token">static_token</option>
+            <option value="bearer">bearer</option>
+            <option value="sigv4">sigv4</option>
+            <option value="azure_key">azure_key</option>
+            <option value="azure_entra">azure_entra</option>
+            <option value="google_service_account">google_service_account</option>
+          </select>
+        </label>
+        <label>Secret env NAME
+          <input id="provider-secret-env" name="secret_env" type="text" pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="EDGEGRIP_EDGE_TOKEN">
+        </label>
+        <label>Tags
+          <select id="provider-tags" name="tags">
+            <option value="local">local</option>
+            <option value="cloud">cloud</option>
+          </select>
+        </label>
+        <label>Priority
+          <input id="provider-priority" name="priority" type="number" min="0" step="1" value="100">
+        </label>
+        <label>Region
+          <input id="provider-region" name="region" type="text" placeholder="us-east-1 / eastus / office">
+        </label>
+        <label>Cost weight
+          <input id="provider-cost" name="cost_weight" type="number" min="0.01" step="0.01" value="1">
+        </label>
+        <label class="checkbox">
+          <input id="provider-local-only-ok" name="local_only_ok" type="checkbox" checked>
+          Accepts local_only tasks
+        </label>
+        <label class="wide">Health URL (optional)
+          <input id="provider-health-url" name="health_url" type="url" placeholder="http://100.64.0.5:8001/health">
+        </label>
+        <div class="button-row wide">
+          <button id="provider-save" class="button primary" type="submit">Add provider</button>
+          <button id="provider-remove" class="button" type="button">Remove selected</button>
+          <button id="provider-test" class="button" type="button">Test connection</button>
+          <button id="provider-refresh" class="button" type="button">Refresh credentials</button>
+          <button id="provider-clear" class="button ghost" type="button">Clear form</button>
+        </div>
+      </form>
+      <p id="provider-message" class="control-message" role="status" aria-live="polite"></p>
+      <div id="provider-registry" class="provider-registry"></div>
+    </section>
+
     <section class="panel chart-panel" aria-labelledby="latency-title">
       <div class="panel-head">
         <h2 id="latency-title">Latency</h2>
