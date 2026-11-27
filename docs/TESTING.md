@@ -1,6 +1,6 @@
 # Testing
 
-Tests are split into seven tiers. Only the offline tiers run without Docker,
+Tests are split into eight tiers. Only the offline tiers run without Docker,
 credentials, hardware, a webcam or a model download.
 
 ## 1. Offline tier
@@ -48,13 +48,13 @@ python -m scripts.check_docs
 Current offline result in this workspace (Windows 11, Python 3.14.5):
 
 ```text
-131 passed, 17 skipped
+150 passed, 20 skipped
 ```
 
 Skipped: 4 real-model tests, 6 Phase 2 broker tests, 1 Phase 3 broker test,
 2 Phase 5b hardware-gated tests, 1 optional PyBullet test, 1 Phase 6 webcam
-test, 1 Phase 7 real-account smoke test and 1 optional Playwright screenshot
-test.
+test, 1 Phase 7 real-account smoke test, 3 Phase 8 real-VLM/token/outcome
+tests and 1 optional Playwright screenshot test.
 
 ## 2. Broker tier (Docker)
 
@@ -248,6 +248,64 @@ Read [hardware.md](hardware.md) before connecting a servo rail. The firmware in
 `firmware/` has never been compiled, flashed or run; these tests are skipped in
 this workspace.
 
+## 8. Phase 8 decision-routing tier (offline)
+
+This tier is entirely offline and deterministic. It needs no VLM, no billed
+agent, no physical hand and no real provider. The agent is
+`decisions.agent.DeterministicFakeAgent`; the log rows are synthetic; the
+bandit replay uses synthetic per-provider outcomes.
+
+```bash
+python -m pytest tests/phase8 -q
+# 29 passed, 3 skipped
+```
+
+It covers:
+
+- SHA-256 mismatch rejection and no partially copied final artifact;
+- pickle/joblib/torch and mislabeled formats refused; safetensors only;
+- `/health` reporting `model_id` and `version`;
+- the `rollback` command and the pinned-version router filter;
+- decision-log columns, hash-only frames by default and retention;
+- tree training on structured features with a time-ordered split, text-rule
+export and safetensors reload giving identical predictions;
+- validation-split leaf confidence: a 3-of-3 pure leaf escalates on its Wilson
+lower bound while a pure leaf with hundreds of validation rows passes;
+- every novelty guard: a feature outside the training range, an unseen label
+and a top score below the training minimum each escalate to the agent;
+- no pickle in the tree load path; `.pkl` artifacts are refused even when
+`pickle.load` is patched to fail;
+- impure/low-support leaves escalating to the agent;
+- tree and agent paths both passing through the Phase 4 gate and the actuation
+claim;
+- shadow mode never acting on the tree prediction;
+- random, seeded audit sampling with its own `audit_sampled` column next to
+`audited`;
+- drift auto-disable escalating later tasks;
+- retraining on the previous dataset plus new rows, with accuracy reported on
+the audited rows;
+- a hand-computed savings example and the no-audit `insufficient_data` case;
+- bandit exclusion of unhealthy, circuit-open and (for `local_only`) cloud
+providers;
+- exploration and exploitation skipping a provider whose expected latency
+exceeds the remaining deadline;
+- reward weights read from config with documented units and used by
+`reward_for`/`observe`;
+- offline replay against EWMA with hand-checked rewards and the bias caveat;
+- deterministic live A/B assignment.
+
+TC8.20–TC8.22 are **skipped, not passed**: they need a real VLM endpoint, real
+agent billing and a physical run with operator-labelled outcomes. The savings
+report is arithmetic over measured audit rows, not a real invoice. Offline
+replay is biased (only the chosen provider's outcome is logged), so its win
+rate is a sanity check, not proof of improvement.
+
+The tree trainer needs `scikit-learn` and `safetensors` from
+`requirements.txt`. A managed Windows host may block a freshly installed
+extension DLL on first use; `decisions.tree` retries that specific transient
+import error a few times, then fails with a clear message rather than hiding a
+missing package.
+
 ## Optional simulation tier
 
 `SimActuator` uses PyBullet. Install the optional dependency and run the marked
@@ -288,6 +346,38 @@ The README test table is the authoritative ID-to-file map, checked by
 | TC7.6 | 401/403 AUTH_FAILURE alert and circuit open; 429 backoff |
 | TC7.7 | local-first ordering, cloud fallback, cost weight |
 | TC7.8 | provider manager/API/screen and secret hygiene |
+| TC8.1 | hash mismatch rejected; no final artifact |
+| TC8.2 | pickle and unsafe formats rejected; safetensors only |
+| TC8.3 | `/health` model_id/version |
+| TC8.4 | rollback command |
+| TC8.5 | pinned-version provider filter |
+| TC8.6 | decision log schema and training-row filter |
+| TC8.7 | hash-only frames; opt-in thumbnails; full images refused |
+| TC8.8 | row retention and shorter thumbnail retention |
+| TC8.9 | tree train, rule export, safetensors reload |
+| TC8.10 | low-confidence escalation; stricter grip thresholds |
+| TC8.11 | both paths through gate and claim-before-send |
+| TC8.12 | shadow mode never acts |
+| TC8.13 | audit sampling |
+| TC8.14 | drift auto-disable |
+| TC8.15 | hand-computed savings report |
+| TC8.16 | bandit excludes unhealthy/open-circuit providers |
+| TC8.17 | `local_only` excludes cloud providers |
+| TC8.18 | offline replay vs EWMA |
+| TC8.19 | deterministic live A/B switch |
+| TC8.20 | skipped: real VLM agent |
+| TC8.21 | skipped: real token costs |
+| TC8.22 | skipped: real factory outcomes |
+| TC8.23 | 3 validation samples: Wilson bound escalates |
+| TC8.24 | hundreds of validation samples: pure leaf passes |
+| TC8.25 | feature outside the training range escalates |
+| TC8.26 | unseen label escalates |
+| TC8.27 | top score below the training minimum escalates |
+| TC8.28 | reloaded tree gives identical predictions; no pickle load |
+| TC8.29 | bandit deadline constraint in exploration |
+| TC8.30 | reward weights in config with documented units |
+| TC8.31 | random audit sampling and the `audit_sampled` flag |
+| TC8.32 | retraining combines rows and evaluates audit rows |
 | UI | dashboard APIs, token gate, bind rules, run/mock/stop controls, live artifact parsing |
 | REAL-MODEL | optional RT-DETR endpoint |
 
@@ -316,3 +406,18 @@ The README test table is the authoritative ID-to-file map, checked by
   reverse proxy or the provider's managed endpoint).
 - Provider-side least privilege. The IAM/role examples in
   [PROVIDERS.md](PROVIDERS.md) are guidance, not verified tenant state.
+- A real VLM decision, a real token bill or a real factory success/fail label.
+  Phase 8 uses a deterministic fake agent and synthetic outcomes; TC8.20–TC8.22
+  skip with those reasons.
+- That the tree or bandit improves a real deployment. The tests prove the
+  arithmetic, gating and constraints on synthetic data, not production
+  accuracy or exploration quality.
+- That offline replay proves the bandit wins. Only the chosen provider's
+  outcome is logged in production, so the comparison is biased; the synthetic
+  fixture sidesteps the bias by inventing every arm's outcome, which is the
+  thing a real deployment cannot do. TC8.18 checks the arithmetic and caveat.
+- That the novelty guard catches every out-of-distribution frame. It only
+  checks the feature ranges, label set and training score floor it was given;
+  a novel failure inside the training range is not detected.
+- That the savings report equals a real invoice. It extrapolates measured audit
+  means; with no audit it reports `insufficient_data` instead of a number.

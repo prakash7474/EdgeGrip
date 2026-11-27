@@ -95,7 +95,8 @@ class Router:
                  failure_threshold: int = 3, cooldown_sec: float = 10.0,
                  ewma_alpha: float = 0.3, conflict_store: Any = None,
                  min_attempt_timeout_sec: float = DEFAULT_MIN_ATTEMPT_TIMEOUT_SEC,
-                 rate_limit_backoff_sec: float = 0.25):
+                 rate_limit_backoff_sec: float = 0.25,
+                 provider_filter: Any = None):
         if not providers:
             raise ValueError("No providers configured")
         self.providers = providers
@@ -104,6 +105,9 @@ class Router:
         self.window_size = int(window_size)
         self.ewma_alpha = float(ewma_alpha)
         self.conflict_store = conflict_store
+        # Optional Phase 8 pinned-model filter. ``None`` keeps Phase 1-7
+        # behavior exactly: every configured provider stays eligible.
+        self.provider_filter = provider_filter
         self.min_attempt_timeout_sec = float(min_attempt_timeout_sec)
         self.rate_limit_backoff_sec = max(0.0, float(rate_limit_backoff_sec))
         self._rate_limit_delay = self.rate_limit_backoff_sec
@@ -261,6 +265,18 @@ class Router:
         attempt_timeouts_ms: List[float] = []
         local_only = self._task_is_local_only(task_context)
         ordered = self._order_providers(local_only=local_only)
+        if self.provider_filter is not None:
+            allowed = []
+            for provider in ordered:
+                try:
+                    ok = bool(self.provider_filter(provider))
+                except Exception:
+                    ok = False
+                if ok:
+                    allowed.append(provider)
+                else:
+                    errors.append(f"{provider.name}:provider_rejected")
+            ordered = allowed
         req_task_id = None
         deadline = 0.0
         if task_context is not None:

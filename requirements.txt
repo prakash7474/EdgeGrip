@@ -8,3 +8,5 @@ pytest>=8.0,<10
 paho-mqtt>=1.6,<2
 Pillow>=10.0,<12
 PyYAML>=6,<7
+safetensors>=0.4,<1
+scikit-learn>=1.5,<2

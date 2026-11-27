@@ -19,9 +19,12 @@ session-based splits, fine-tuning of a small pretrained classifier, a locked
 test evaluation, and a `TASK=classification` mode on `real_server`. Phase 7
 adds a provider registry and adapters for edgegrip HTTP, SageMaker, Azure ML
 and Vertex AI, with environment-referenced credentials and a local-first
-router. A local FastAPI dashboard reads the run artifacts, controls a live run
-and manages the provider registry without a build step or CDN. The firmware and
-the physical hand remain untested.
+router. Phase 8 adds a pinned model registry (safetensors only, SHA-256
+verified), a SQLite decision log, a decision-tree cascade with shadow mode,
+audit sampling and drift auto-disable, and a contextual bandit with offline
+replay against the EWMA router. A local FastAPI dashboard reads the run
+artifacts, controls a live run and manages the provider registry without a
+build step or CDN. The firmware and the physical hand remain untested.
 
 ## Architecture
 
@@ -51,17 +54,18 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | **5a — deployment harness** | Yes | Yes — token enforcement and client/provider token handling | **No real cloud deployment.** No VM was provisioned and no hosted endpoint was called. |
 | **5b — actuation** | Yes | Yes — stub actuator, fake device, serial path over a fake transport | **No real hardware.** The firmware sketch has never been compiled, flashed or run; hardware-gated tests skipped. |
 | **6 — custom classifier** | Yes | Yes — session split integrity, classification HTTP contract, low-score → `unknown` → `hold` with a fake classifier | **No real dataset, webcam capture or training run.** No photos were collected, no GPU/Colab/Kaggle job ran, and `docs/model_card.md` contains no accuracy number. |
-| **7 — provider registry and adapters** | Yes | Yes — inline-secret rejection, auth headers, per-request SigV4 signing, task-id body checks, local_only routing, 401/403/429 handling, management API and Providers screen | **No real AWS/Azure/GCP account or endpoint.** SigV4 was signed with fake credentials against a local fake server; managed adapters were tested against a local JSON server. No hosted endpoint was called. |
+| **7 — provider registry and adapters** | Yes | Yes — synthetic or fake-agent tests only: inline-secret rejection, auth headers, per-request SigV4 signing, task-id body checks, local_only routing, 401/403/429 handling, management API and Providers screen | **No real AWS/Azure/GCP account or endpoint.** SigV4 was signed with fake credentials against a local fake server; managed adapters were tested against a local JSON server. No hosted endpoint was called. |
+| **8 — registry, decision log, cascade, bandit** | Yes | Yes — synthetic or fake-agent tests only: hash/pickle rejection, pinned-version filtering, log retention/hash-only images, validation-split Wilson confidence, novelty guards, safetensors reload, escalation, shadow/audit/drift, retraining on audit rows, deadline-aware bandit, reward-unit config and replay caveat | **No real VLM, token bill or factory outcome.** The agent is `DeterministicFakeAgent`; log rows are synthetic; bandit replay uses synthetic per-provider outcomes. Those cases are skipped, not passed. |
 | **Dashboard — local UI** | Yes | Yes — demo APIs, token gate, bind rules, run validation, mock-fault refusal, stop label, provider management | **No live camera or real run.** The demo UI was launched and a real headless-Chrome screenshot was captured; Playwright is not installed, so its optional test skipped. |
 
 ## Test status
 
 Collected from the repository with `python -m pytest --collect-only -q`
-(148 tests). Statuses below are from the offline run in this workspace on
+(180 tests). Statuses below are from the offline run in this workspace on
 Windows 11 with Python 3.14.5:
 
 ```text
-131 passed, 17 skipped
+160 passed, 20 skipped
 ```
 
 <!-- TEST_TABLE_START -->
@@ -123,6 +127,38 @@ Windows 11 with Python 3.14.5:
 | TC7.6 | tests/phase7/test_tc7_router.py | Passed (3 tests) — 401/403 AUTH_FAILURE alert and circuit open; 429 backoff then failover |
 | TC7.7 | tests/phase7/test_tc7_router.py | Passed (2 tests) — local-first ordering, cloud fallback, cost weight |
 | TC7.8 | tests/phase7/test_tc7_management.py | Passed (3 tests) — manager add/edit/remove, API test connection and health, no secret in files/API/logs, Providers screen |
+| TC8.1 | tests/phase8/test_tc8_registry.py | Passed — SHA-256 mismatch rejected; no final artifact left behind |
+| TC8.2 | tests/phase8/test_tc8_registry.py | Passed — pickle, joblib, torch and mislabeled formats refused; safetensors only |
+| TC8.3 | tests/phase8/test_tc8_registry.py | Passed — `/health` reports model_id, version and hash verification |
+| TC8.4 | tests/phase8/test_tc8_registry.py | Passed — `rollback` command moves the pin, including an explicit target |
+| TC8.5 | tests/phase8/test_tc8_registry.py | Passed — router skips a version-mismatched provider; no pin means no filtering |
+| TC8.6 | tests/phase8/test_tc8_log.py | Passed — decision-log schema round-trip; only success/audited-unknown rows train |
+| TC8.7 | tests/phase8/test_tc8_log.py | Passed — hash-only images by default; thumbnails only when enabled; full images refused |
+| TC8.8 | tests/phase8/test_tc8_log.py | Passed — retention deletes old rows and clears thumbnails sooner than rows |
+| TC8.9 | tests/phase8/test_tc8_tree.py | Passed — tree trains, exports text rules, saves/reloads safetensors, never pickle |
+| TC8.10 | tests/phase8/test_tc8_tree.py | Passed — impure leaf escalates to the agent; grip thresholds are stricter |
+| TC8.11 | tests/phase8/test_tc8_tree.py | Passed — tree and agent paths both use the gate and claim before send |
+| TC8.12 | tests/phase8/test_tc8_tree.py | Passed — shadow mode predicts but sends nothing from the tree |
+| TC8.13 | tests/phase8/test_tc8_tree.py | Passed — random, seeded audit sampling calls the agent and stores `audit_sampled` separately |
+| TC8.14 | tests/phase8/test_tc8_tree.py | Passed — drift disagreement disables the tree; later tasks escalate |
+| TC8.15 | tests/phase8/test_tc8_tree.py | Passed — savings report matches the hand-computed 10-tree/2-audit example |
+| TC8.16 | tests/phase8/test_tc8_bandit.py | Passed — bandit never selects unhealthy or circuit-open providers |
+| TC8.17 | tests/phase8/test_tc8_bandit.py | Passed — `local_only` never selects cloud; empty candidates stay empty |
+| TC8.18 | tests/phase8/test_tc8_bandit.py | Passed — offline replay totals match hand-computed bandit and EWMA rewards; report states the bias caveat |
+| TC8.19 | tests/phase8/test_tc8_bandit.py | Passed — A/B assignment is deterministic and only the bandit arm learns |
+| TC8.20 | tests/phase8/test_tc8_real.py | Skipped — needs a real VLM endpoint, credentials and network access |
+| TC8.21 | tests/phase8/test_tc8_real.py | Skipped — needs real agent billing; test token/cost values are synthetic |
+| TC8.22 | tests/phase8/test_tc8_real.py | Skipped — needs a physical hand and operator-labelled outcomes |
+| TC8.23 | tests/phase8/test_tc8_tree.py | Passed — a pure leaf with 3 validation samples escalates (Wilson lower bound) |
+| TC8.24 | tests/phase8/test_tc8_tree.py | Passed — a pure leaf with hundreds of validation samples passes |
+| TC8.25 | tests/phase8/test_tc8_tree.py | Passed — a feature outside the training min/max range escalates |
+| TC8.26 | tests/phase8/test_tc8_tree.py | Passed — an unseen predicted label escalates |
+| TC8.27 | tests/phase8/test_tc8_tree.py | Passed — a top score below the training minimum escalates |
+| TC8.28 | tests/phase8/test_tc8_tree.py | Passed — reloaded safetensors tree gives identical predictions; pickle load is refused |
+| TC8.29 | tests/phase8/test_tc8_bandit.py | Passed — exploration never selects a provider whose expected latency exceeds the remaining deadline |
+| TC8.30 | tests/phase8/test_tc8_bandit.py | Passed — reward weights come from config and expose documented units |
+| TC8.31 | tests/phase8/test_tc8_tree.py | Passed — random audit samples are reproducible by seed and marked `audit_sampled` separately |
+| TC8.32 | tests/phase8/test_tc8_tree.py | Passed — retraining combines previous and new rows and evaluates on audited rows |
 | UI | tests/test_ui_dashboard.py, tests/test_ui_live_source.py | Passed (13 tests); optional Playwright screenshot skipped — package not installed |
 | REAL-MODEL | tests/test_real_model.py | Skipped — RUN_REAL_MODEL not set; no model download or real inference run |
 <!-- TEST_TABLE_END -->
@@ -234,6 +270,95 @@ and `403` are reported as AUTH_FAILURE with an alert and an open circuit;
 Full setup, least-privilege IAM/roles, Tailscale office-server setup and TLS
 options: [docs/PROVIDERS.md](docs/PROVIDERS.md). Secret handling and rotation:
 [docs/SECURITY.md](docs/SECURITY.md).
+
+## Phase 8 — model registry, decision log, cascade and bandit
+
+Phase 8 is additive. Phase 1–7 routers keep their behavior unless a model pin,
+a decision log or a bandit is configured explicitly.
+
+**Pinned models.** `models/manifest.json` lists each model version with its
+SHA-256, task, labels, input size and threshold, and `pins` names the version a
+server must use. A server pulls that pinned artifact into a local store and
+verifies the hash before exposing it. Only `.safetensors` is accepted; pickle
+formats (`.pkl`, `.joblib`, `.pt`, `.bin`, …) are refused before a copy. A
+pinned-version provider filter can be passed to the existing router, so a
+provider reporting the wrong model version is skipped.
+
+```bash
+python -m models.registry status
+python -m models.registry pull --model-id gripper-classifier --dest local_models
+python -m models.registry rollback --model-id gripper-classifier
+```
+
+`LoadedModel.health()` and `models.registry.build_health_app()` report
+`model_id`, `version`, `sha256` and `hash_verified` on `/health`.
+
+**Decision log.** `decisions/log.py` stores each task with task id, timestamp,
+model/tree version, decider (`rule|tree|agent`), leaf id, structured features,
+action, confidence, gate result, latency, tokens, cost, outcome and
+explanation. Frames are hashed by default, never stored whole. Small JPEG
+thumbnails are opt-in and are pruned sooner than the rows.
+
+**Tree cascade.** `decisions/tree.py` trains a scikit-learn
+`DecisionTreeClassifier` from the log using only structured features and only
+`success` or audited `unknown` rows, with a time-ordered split. It exports text
+rules and saves the tree as safetensors plus JSON metadata.
+
+Leaf evidence comes from the **validation split only**: the trainer counts how
+many held-out rows reached a leaf and how many it classified correctly, then
+gates on the 95% Wilson lower bound of that accuracy. A pure leaf with three
+validation rows has a bound near 0.44 and escalates; a pure leaf with several
+hundred has a bound above 0.97 and may act. Per-action thresholds set
+`min_purity` and `min_samples` (`grip` is stricter).
+
+The cascade also escalates **novel inputs**: any structured feature outside the
+training dataset's min/max range, a predicted label that is not in the
+artifact's declared label set, or a top score below the lowest score seen in
+training. Both the tree and the agent path go through the existing
+`ActuationGrip`, so the Phase 4 gate and the claim-before-send actuation row
+still apply. Shadow mode lets the tree predict while the agent acts. Audit
+sampling draws a random, seeded fraction of tree-handled tasks for the agent and
+stores that fact in its own `audit_sampled` column, next to `audited`.
+Excessive disagreement disables the tree automatically. `retrain_tree` merges
+the dataset snapshot saved with the artifact into the new log rows and reports
+accuracy on the audited rows.
+
+```bash
+python -m decisions.tree train --log decisions.db \
+  --config config/tree.example.json --out trees/v1
+python -m decisions.tree export --tree trees/v1
+python -m decisions.tree savings --log decisions.db
+```
+
+The savings report uses only measured audit rows: it averages the agent tokens
+and cost recorded on audited tree-handled tasks, multiplies by the tree-handled
+tasks that did not call the agent, and reports the dataset dates. With no audit
+it reports zeros and `insufficient_data: true` rather than inventing a number.
+
+**Bandit routing.** `routing/bandit.py` implements epsilon-greedy and Thompson
+sampling over healthy providers, with reward
+`-latency_weight*latency_ms - cost_weight*cost - failure_penalty`. The three
+weights are configuration with fixed units: reward per millisecond, reward per
+cost unit and reward per failed attempt (`BanditConfig.to_mapping()` exports
+those units). Unhealthy providers, open circuits and `local_only` cloud
+exclusions are hard filters applied before exploration, and both exploitation
+and exploration skip any provider whose expected latency exceeds the remaining
+task deadline. The module also provides offline replay against the EWMA
+preference and a deterministic live A/B switch. The replay is **biased** — only
+the provider that was actually chosen has a logged outcome — so its report is a
+sanity check of the arithmetic and constraints, not proof of improvement.
+
+```bash
+python -c "from routing.bandit import BanditConfig; print(BanditConfig.from_file('config/bandit.example.json').to_mapping())"
+```
+
+**What is not verified.** Phases 7 and 8 are synthetic or fake-agent tests
+only. No real VLM or agent endpoint was called, no real token/cost bill exists,
+no factory success/fail outcome was labelled, and no live provider mix was
+routed by the bandit. The tree was trained on synthetic rows, so its accuracy
+on real audited data is unknown. The savings report and the replay comparison
+are arithmetic over logged/synthetic values, not measurements of a deployment.
+TC8.20–TC8.22 are skipped with their reasons in the test table.
 
 ## Local dashboard
 
@@ -358,6 +483,31 @@ write, or a device that never returns an ACK.
 - **The provider registry is a local file.** It is not a secrets manager and
   has no multi-writer locking. Concurrent edits from two dashboards can race;
   the UI writes atomically but last write wins.
+- **No real VLM agent, token bill or factory outcome for Phase 8.** The cascade
+  tests use `DeterministicFakeAgent` and synthetic outcomes. The savings report
+  is arithmetic over measured audit rows in the log, not a real invoice; with
+  no audit it reports `insufficient_data` instead of an estimate.
+- **Tree savings are an extrapolation from audited tasks.** The avoided token
+  and cost figures multiply the measured audit mean by the tree-handled tasks
+  that skipped the agent. If audited tasks are not representative, the figure
+  is biased; the report names its method for that reason.
+- **Offline replay does not prove the bandit is better.** Only the provider
+  that was actually chosen has a logged outcome, so counterfactual arms are
+  extrapolated (or synthetic in the tests). The report says `biased` and
+  `sanity check` for that reason.
+- **The bandit has not routed live traffic.** Its deadline filter, constraints,
+  replay and A/B assignment are tested offline with synthetic outcomes;
+  exploration quality and the configured reward units on a real provider mix
+  are unmeasured.
+- **The tree is only as good as the logged labels.** Synthetic rows train the
+  tests; no real audited dataset has been collected, so no accuracy claim is
+  made for a factory task. The novelty guard only sees the features and range
+  it was trained with; it cannot recognise a new failure mode inside that
+  range.
+- **Audit sampling is random, not exhaustive.** A seeded RNG selects a
+  fraction of tree-handled tasks; a rare wrong tree action can be missed, and
+  the retraining audit accuracy only covers rows that carry a supervised
+  outcome.
 
 ## Quickstart (Windows PowerShell)
 

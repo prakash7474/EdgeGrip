@@ -1,0 +1,10 @@
+{
+  "strategy": "epsilon_greedy",
+  "epsilon": 0.1,
+  "exploration_sigma": 1.0,
+  "failure_penalty": 1.0,
+  "latency_weight": 1.0,
+  "cost_weight": 1.0,
+  "bandit_fraction": 0.5,
+  "seed": 7
+}

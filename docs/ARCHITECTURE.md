@@ -119,6 +119,92 @@ The actuation trade-off is deliberately fail-safe: a crash after the claim but
 before the send leaves an unconfirmed row and no motion. The row is reported
 for operator review; it is not retried automatically.
 
+## Phase 8 decision routing
+
+Phase 8 adds four optional layers around the existing pipeline. None of them
+replaces the Phase 4 gate or the actuation claim; the cascade still calls
+`ActuationGrip.try_apply`, so both the tree and the agent path are gated and
+claimed before anything is sent.
+
+```
+pinned manifest ──► ModelStore.pull ──► SHA-256 verify ──► /health
+                                         (safetensors only)
+
+frame features ──► decision tree ──► in training range? ──no──┐
+                         │                                    │
+                         │ leaf Wilson bound/support ok? ──no─┤
+                         │ yes                                │
+                         ├──────────────► action              │
+                         │                                    │
+                         └─ random audit sample ──► agent     │
+                                                              ▼
+                                              pluggable agent ──► action
+                                                              │
+                                                              ▼
+        ActuationGrip: Phase 4 gate → policy → actuation claim → send
+                                                              │
+                                                              ▼
+                                                     decision_log (SQLite)
+
+healthy + circuit-closed + local_only + remaining deadline
+                         ──► bandit (ε-greedy / Thompson)
+                                  │
+                                  └─ reward = -latency_weight*ms
+                                               - cost_weight*cost
+                                               - failure_penalty
+```
+
+Leaf evidence is the 95% Wilson lower bound of the validation-split accuracy,
+not the raw training frequency.
+
+**Registry.** The manifest pins one `(model_id, version)` per model. A server
+pulls the artifact, verifies the pinned SHA-256, and refuses anything that is
+not safetensors. Pickle formats are rejected by suffix and by declared format
+before a byte is copied, because unpickling executes code. The model's
+`model_id` and `version` are exposed on `/health`. A router-level filter uses
+the same pin: a provider reporting a different version is skipped.
+
+**Decision log.** One row per decision: task id, timestamp, model/tree version,
+decider (`rule|tree|agent`), leaf id, structured features, action, confidence,
+gate result, latency, tokens, cost, outcome and explanation. Only a SHA-256 of
+the frame is kept by default. Small thumbnails are opt-in and have their own
+(shorter) retention. `audited` marks a task that also went to the agent;
+`audit_sampled` (separate column) records that the cascade chose it by random
+sampling, so a manual review and an automatic audit can be told apart.
+
+**Tree cascade.** Training uses structured features only and only `success` or
+audited `unknown` rows, split in time order. The fitted sklearn tree is
+converted to arrays and stored as safetensors, with text rules and JSON
+metadata beside it; the metadata also carries the dataset snapshot used for
+retraining, the training min/max per feature, the lowest training top score and
+the declared label set.
+
+Leaf confidence is computed on the validation split only: for each leaf the
+trainer records how many held-out rows reached it and how many were classified
+correctly, and stores the 95% Wilson lower bound. A leaf is trusted only when
+that bound and its validation sample count clear the per-action thresholds;
+grip is stricter than release/hold. Novel inputs — a feature outside the
+training dataset range, an unseen label, or a top score below the training
+minimum — escalate to the agent without consulting the thresholds.
+
+Shadow mode compares predictions with the acting agent. Audit sampling draws a
+random, seeded fraction of tree-handled tasks for the agent. Disagreement over
+a sliding window disables the tree; later tasks go to the agent. `retrain_tree`
+merges the saved dataset snapshot with new log rows and reports accuracy on
+audited rows that carry a supervised outcome.
+
+**Bandit.** The bandit is only reached after the router's hard filters: a
+provider must be healthy, its circuit must allow a request, a `local_only` task
+must not see a cloud or non-local provider, and a provider whose expected
+latency exceeds the remaining deadline is skipped by exploitation and
+exploration alike. The reward is measured latency, cost and a failure penalty,
+weighted by config with documented units (reward per millisecond, per cost unit
+and per failed attempt). Offline replay uses the EWMA preference as the
+comparison arm; it is biased because only the chosen provider's outcome exists,
+so it is reported as a sanity check rather than evidence of improvement. The
+A/B switch assigns by task-id hash, and only the bandit arm learns from live
+outcomes.
+
 ## Components
 
 | Path | Responsibility |
@@ -135,5 +221,10 @@ for operator review; it is not retried automatically.
 | `config/` | Phase 6 training config and classification policy example |
 | `ui/` | Phase 7 FastAPI dashboard, demo/live sources and static page |
 | `phase3_router/telemetry.py` | opt-in, non-blocking JSONL provider telemetry for the dashboard |
+| `models/registry.py` | pinned manifests, SHA-256 verification, safetensors-only loading, health and rollback |
+| `decisions/log.py` | SQLite decision log, hash-only frames, thumbnail/row retention |
+| `decisions/agent.py` | pluggable agent interface and deterministic fake agent |
+| `decisions/tree.py` | structured-feature training, validation Wilson bound, novelty guards, safetensors artifact, cascade, shadow/random-audit/drift, retraining, savings |
+| `routing/bandit.py` | contextual bandit, hard constraints incl. deadline, weighted reward, biased offline replay and live A/B switch |
 | `firmware/` | untested ESP32/Arduino sketch |
 | `benchmarks/` | loopback router overhead benchmark |

@@ -1,0 +1,18 @@
+{
+  "features": ["score", "area_px", "aspect_ratio", "brightness", "edge_density", "part_present"],
+  "max_depth": 4,
+  "min_samples_leaf": 10,
+  "train_fraction": 0.8,
+  "random_state": 42,
+  "default_min_purity": 0.9,
+  "default_min_samples": 10,
+  "action_thresholds": {
+    "grip": {"min_purity": 0.97, "min_samples": 20},
+    "release": {"min_purity": 0.95, "min_samples": 15},
+    "hold": {"min_purity": 0.9, "min_samples": 10}
+  },
+  "audit_fraction": 0.1,
+  "drift_window": 50,
+  "drift_disagreement_threshold": 0.25,
+  "shadow_mode": false
+}
