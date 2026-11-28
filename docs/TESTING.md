@@ -1,6 +1,6 @@
 # Testing
 
-Tests are split into eight tiers. Only the offline tiers run without Docker,
+Tests are split into nine tiers. Only the offline tiers run without Docker,
 credentials, hardware, a webcam or a model download.
 
 ## 1. Offline tier
@@ -48,13 +48,13 @@ python -m scripts.check_docs
 Current offline result in this workspace (Windows 11, Python 3.14.5):
 
 ```text
-150 passed, 20 skipped
+173 passed, 21 skipped
 ```
 
 Skipped: 4 real-model tests, 6 Phase 2 broker tests, 1 Phase 3 broker test,
 2 Phase 5b hardware-gated tests, 1 optional PyBullet test, 1 Phase 6 webcam
 test, 1 Phase 7 real-account smoke test, 3 Phase 8 real-VLM/token/outcome
-tests and 1 optional Playwright screenshot test.
+tests and 2 optional Playwright screenshot tests (dashboard and console).
 
 ## 2. Broker tier (Docker)
 
@@ -300,6 +300,43 @@ report is arithmetic over measured audit rows, not a real invoice. Offline
 replay is biased (only the chosen provider's outcome is logged), so its win
 rate is a sanity check, not proof of improvement.
 
+## 9. Phase 9 console tier (offline)
+
+Milestones 1–2 are covered: the app shell, Home checklist, Providers, Models
+and Decisions. The server is started in-process on a loopback port; the data is
+demo state or temporary SQLite/JSON fixtures. No browser, camera, Docker broker
+or cloud endpoint is needed.
+
+```bash
+python -m pytest tests/phase9 -q
+# 13 passed, 1 skipped
+```
+
+It covers:
+
+- every new endpoint's JSON contract (session, home, models, decisions);
+- the getting-started checklist reflecting broker/provider/model/run/result
+  state, including the demo smoke-run action;
+- provider CRUD through `ProviderManager`, confirmation before deletion and a
+  sanitized response that names only `secret_env`;
+- Host header rejection, Origin rejection and CSRF enforcement (`csrf_mode="always"`
+  in the CLI, browser-context enforcement by default in `create_app`);
+- read-only mode refusing every unsafe method and auditing the refusal;
+- model pins, SHA-256 verification, per-version state and confirmation-gated
+  rollback through `ModelRegistry.rollback` + `save`;
+- decision filters (text, decider, outcome, action, time range) and the detail
+  fields used by the drawer;
+- outcome labelling through `DecisionLog.set_outcome`, including 404/400/422
+  cases;
+- `insufficient_data` + `next_step` for a missing manifest and decision log;
+- the demo banner and `synthetic: true` marker on demo responses;
+- no secret value in any response, 422 validation body, captured log or audit
+  line (the validation handler drops Pydantic's echoed input).
+
+TC9.13 is skipped because Playwright is not installed. Milestones 3–4 are not
+built, so tree mode, savings, routing, run history and the evidence page have no
+tests yet; the navigation marks them `soon`.
+
 The tree trainer needs `scikit-learn` and `safetensors` from
 `requirements.txt`. A managed Windows host may block a freshly installed
 extension DLL on first use; `decisions.tree` retries that specific transient
@@ -378,6 +415,19 @@ The README test table is the authoritative ID-to-file map, checked by
 | TC8.30 | reward weights in config with documented units |
 | TC8.31 | random audit sampling and the `audit_sampled` flag |
 | TC8.32 | retraining combines rows and evaluates audit rows |
+| TC9.1 | console shell, navigation, environment label and demo banner |
+| TC9.2 | Home checklist driven by real state |
+| TC9.3 | Providers contract, test connection and confirmed removal |
+| TC9.4 | provider writes through `ProviderManager` and the UI audit log |
+| TC9.5 | CSRF, Origin and Host checks; plain local client compatibility |
+| TC9.6 | read-only mode blocks and audits writes |
+| TC9.7 | model pins/hashes and confirmation-gated rollback |
+| TC9.8 | decision filters, detail fields and progress counts |
+| TC9.9 | outcome labeling through `DecisionLog` |
+| TC9.10 | missing artifacts return `insufficient_data` |
+| TC9.11 | demo banner and synthetic marker |
+| TC9.12 | secret hygiene in responses, errors, logs and audit |
+| TC9.13 | optional Playwright console screenshot (skipped) |
 | UI | dashboard APIs, token gate, bind rules, run/mock/stop controls, live artifact parsing |
 | REAL-MODEL | optional RT-DETR endpoint |
 
@@ -419,5 +469,20 @@ The README test table is the authoritative ID-to-file map, checked by
 - That the novelty guard catches every out-of-distribution frame. It only
   checks the feature ranges, label set and training score floor it was given;
   a novel failure inside the training range is not detected.
+- That the Phase 9 console was used in a real browser against live data. The
+  offline tests start Uvicorn in-process and use `urllib`; the Playwright tests
+  skip because the package is not installed. No camera feed, real provider,
+  Docker broker or physical run was used.
+- That milestones 3–4 of the console exist. Decision tree, Savings, Routing,
+  Runs and faults, Evidence and `docs/UI.md`'s later sections remain planned;
+  the screens are labelled placeholders, not working features.
+- That the console's per-provider model version is real. `providers.yaml` has
+  no model version field, so the live Models screen reports `version not
+  recorded` until a provider (or telemetry) supplies one; the demo fixture does
+  show matches and mismatches.
+- That CSRF protects a non-browser client. `create_app()` enforces CSRF when a
+  request carries a browser `Origin`/`Sec-Fetch-*` header; the CLI runs with
+  `csrf_mode="always"`. A plain local script that sends neither is not
+  CSRF-able, which is why the older Phase 7 tests still pass.
 - That the savings report equals a real invoice. It extrapolates measured audit
   means; with no audit it reports `insufficient_data` instead of a number.

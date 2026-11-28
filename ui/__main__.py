@@ -32,6 +32,15 @@ def main(argv: list[str] | None = None) -> int:
         help="Local mock control endpoint, e.g. mock-a=http://127.0.0.1:8002 "
              "(repeatable; loopback only)",
     )
+    parser.add_argument(
+        "--read-only", action="store_true",
+        help="Serve the console read-only: every POST/PUT/DELETE is refused",
+    )
+    parser.add_argument(
+        "--allowed-host", action="append", default=[], metavar="NAME",
+        help="Extra Host header value accepted by the console. Required when "
+             "binding to a wildcard address for remote access.",
+    )
     args = parser.parse_args(argv)
 
     if not 1 <= args.port <= 65535:
@@ -46,14 +55,29 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    allowed_hosts = list(args.allowed_host)
+    if args.host not in {"0.0.0.0", "::", ""}:
+        allowed_hosts.append(args.host)
     app = create_app(
-        demo=args.demo, token=token, mock_providers=args.mock_provider
+        demo=args.demo,
+        token=token,
+        mock_providers=args.mock_provider,
+        read_only=args.read_only,
+        csrf_mode="always",
+        allowed_hosts=allowed_hosts,
     )
-    print(f"EdgeGrip dashboard: http://{args.host}:{args.port}")
+    print(f"EdgeGrip console: http://{args.host}:{args.port}")
     if args.demo:
         print(f"DEMO MODE: {DEMO_BANNER}")
+    if args.read_only:
+        print("READ-ONLY: every POST/PUT/DELETE is refused.")
     if token:
         print("X-API-Token required for /api and /stream requests (value never logged).")
+    if args.host in {"0.0.0.0", "::"} and not args.allowed_host:
+        print(
+            "WARNING: bind is a wildcard; remote Host headers are refused until "
+            "--allowed-host NAME is supplied."
+        )
     if args.host not in {"127.0.0.1", "localhost", "::1"}:
         print(f"WARNING: dashboard is bound to {args.host}; traffic may leave this host.")
     # uvicorn never logs headers, and access logging stays off to avoid noise.

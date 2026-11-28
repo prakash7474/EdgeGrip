@@ -4,35 +4,33 @@
   const $ = (id) => document.getElementById(id);
   const TOKEN_KEY = "edgegrip-ui-token";
   const BANNER_TEXT = "SIMULATED DATA - NOT A MEASUREMENT";
-  let token = sessionStorage.getItem(TOKEN_KEY) || "";
-  let authPromptOpen = false;
-  let lastLatency = null;
-  let lastFrameObjectUrl = null;
-  let loading = false;
-  let frameLoading = false;
-  let editingProviderId = "";
+  const ROUTES = [
+    "home", "providers", "models", "decisions",
+    "tree", "savings", "routing", "runs", "evidence",
+  ];
+  const state = {
+    token: sessionStorage.getItem(TOKEN_KEY) || "",
+    csrf: document.querySelector('meta[name="csrf-token"]')?.content || "",
+    session: null,
+    home: null,
+    models: null,
+    decisions: null,
+    registry: [],
+    liveProviders: [],
+    selected: null,
+    editingProviderId: "",
+    lastLatency: null,
+    loading: false,
+    frameLoading: false,
+    started: false,
+    lastFrameObjectUrl: null,
+    authPromptOpen: false,
+  };
 
   const authHeaders = (extra = {}) => {
     const headers = { Accept: "application/json", ...extra };
-    if (token) headers["X-API-Token"] = token;
+    if (state.token) headers["X-API-Token"] = state.token;
     return headers;
-  };
-
-  const setConnection = (text, bad = false) => {
-    const element = $("connection");
-    element.textContent = text;
-    element.classList.toggle("bad", bad);
-  };
-
-  const showAuth = () => {
-    if (authPromptOpen) return;
-    authPromptOpen = true;
-    $("auth-token").value = "";
-    if (typeof $("auth-dialog").showModal === "function") {
-      $("auth-dialog").showModal();
-      $("auth-token").focus();
-    }
-    setConnection("token required", true);
   };
 
   const errorText = async (response) => {
@@ -47,10 +45,32 @@
     }
   };
 
+  const showAuth = () => {
+    if (state.authPromptOpen) return;
+    state.authPromptOpen = true;
+    $("auth-token").value = "";
+    if (typeof $("auth-dialog").showModal === "function") {
+      $("auth-dialog").showModal();
+      $("auth-token").focus();
+    }
+    setConnection("token required", true);
+  };
+
+  const setConnection = (text, bad = false) => {
+    const element = $("connection");
+    if (!element) return;
+    element.textContent = text;
+    element.classList.toggle("bad", bad);
+  };
+
   const api = async (path, options = {}) => {
+    const method = (options.method || "GET").toUpperCase();
+    const headers = authHeaders(options.headers || {});
+    if (method !== "GET" && state.csrf) headers["X-CSRF-Token"] = state.csrf;
     const response = await fetch(path, {
-      ...options,
-      headers: authHeaders(options.headers || {}),
+      method,
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: "no-store",
     });
     if (response.status === 401) {
@@ -63,23 +83,7 @@
     return response.json();
   };
 
-  const postJson = (path, body) => api(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-
-  const formatTime = (value) => {
-    if (!value) return "—";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return String(value);
-    return date.toLocaleTimeString([], { hour12: false });
-  };
-
-  const formatNumber = (value, digits = 0) => {
-    if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
-    return Number(value).toFixed(digits);
-  };
+  const postJson = (path, body) => api(path, { method: "POST", body });
 
   const addText = (parent, tag, text, className) => {
     const element = document.createElement(tag);
@@ -89,8 +93,46 @@
     return element;
   };
 
-  const ensureDemoBanner = (state) => {
-    if (!state.demo) return;
+  const term = (parent, text, tip) => {
+    const element = document.createElement("span");
+    element.className = "term";
+    element.textContent = text;
+    element.title = tip;
+    parent.appendChild(element);
+    return element;
+  };
+
+  const formatTime = (value) => {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleString([], { hour12: false });
+  };
+
+  const formatNumber = (value, digits = 0) => {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) {
+      return "insufficient data";
+    }
+    return Number(value).toFixed(digits);
+  };
+
+  const stateBadge = (name, label) => {
+    const normalized = ["healthy", "degraded", "failed"].includes(name) ? name : "unknown";
+    const glyph = { healthy: "●", degraded: "▲", failed: "■", unknown: "?" }[normalized];
+    const element = document.createElement("span");
+    element.className = `state state-${normalized}`;
+    element.textContent = `${glyph} ${label || normalized}`;
+    return element;
+  };
+
+  const setScreenStatus = (text) => {
+    const element = $("screen-status");
+    if (element) element.textContent = text;
+  };
+
+  // --------------------------------------------------------------- chrome
+  const ensureDemoBanner = (session) => {
+    if (!session || !session.demo) return;
     document.body.dataset.demo = "true";
     if ($("demo-banner")) return;
     const banner = document.createElement("div");
@@ -98,40 +140,209 @@
     banner.className = "demo-banner";
     banner.setAttribute("role", "status");
     banner.textContent = BANNER_TEXT;
-    document.body.insertBefore(banner, $("main"));
+    document.body.insertBefore(banner, document.querySelector(".topbar"));
   };
 
-  const renderState = (state) => {
-    ensureDemoBanner(state);
-    $("env-pill").textContent = `environment: ${state.environment}`;
-    $("env-pill").className = `pill${state.demo ? " warn" : ""}`;
+  const applySession = (session) => {
+    state.session = session;
+    state.csrf = session.csrf_token || state.csrf;
+    const label = session.environment?.label || (session.demo ? "demo" : "unknown");
+    ensureDemoBanner(session);
+    $("env-pill").textContent = `environment: ${label}`;
+    $("env-pill").className = `pill${session.synthetic ? " warn" : ""}`;
+    $("env-pill").title = session.environment?.source || "";
+    for (const element of document.querySelectorAll("[data-env]")) {
+      element.textContent = `environment: ${label}`;
+    }
+    for (const element of document.querySelectorAll("[data-synthetic]")) {
+      element.hidden = !session.synthetic;
+    }
+    $("readonly-pill").hidden = !session.read_only;
+    document.body.dataset.synthetic = session.synthetic ? "true" : "false";
+    applyReadOnly();
+  };
 
-    const run = state.run || {};
-    $("run-pill").textContent = `run: ${run.status || "unknown"}`;
-    const running = run.status === "running" || run.status === "stopping";
-    $("run-pill").className = `pill${run.status === "failed" ? " bad" : running ? " warn" : ""}`;
-    $("run-start").disabled = running;
-    $("run-stop").disabled = !running;
+  const applyReadOnly = () => {
+    const readOnly = Boolean(state.session?.read_only);
+    for (const id of [
+      "run-start", "run-stop", "mock-fail", "mock-slow", "mock-reset",
+      "actuator-stop", "provider-add", "provider-save", "provider-test",
+      "provider-refresh", "provider-back", "filter-apply",
+    ]) {
+      const element = $(id);
+      if (element) element.disabled = readOnly && id !== "filter-apply";
+    }
+    for (const button of document.querySelectorAll("[data-write]")) {
+      button.disabled = readOnly;
+    }
+    for (const button of document.querySelectorAll("#decision-rows .row-action")) {
+      button.disabled = readOnly;
+    }
+    for (const button of document.querySelectorAll(".label-button")) {
+      button.disabled = readOnly;
+    }
+    if (readOnly) {
+      setConnection("read-only: writes disabled");
+    }
+  };
 
-    const prediction = state.last_prediction;
-    if (prediction && prediction.label) {
-      const score = prediction.score === null || prediction.score === undefined
-        ? "score n/a" : `score ${formatNumber(prediction.score, 3)}`;
-      $("prediction-line").textContent =
-        `Prediction: ${prediction.label}  |  ${score}  |  ${formatTime(prediction.at)}`;
-    } else {
-      $("prediction-line").textContent = "No prediction yet.";
+  // ---------------------------------------------------------------- router
+  const currentRoute = () => {
+    const value = (location.hash || "").replace(/^#\/?/, "");
+    return ROUTES.includes(value) ? value : "home";
+  };
+
+  const showRoute = () => {
+    const route = currentRoute();
+    for (const section of document.querySelectorAll("[data-screen]")) {
+      section.hidden = section.dataset.screen !== route;
+    }
+    for (const link of document.querySelectorAll(".nav-link")) {
+      const active = link.dataset.route === route;
+      link.classList.toggle("active", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    document.title = `EdgeGrip console · ${route}`;
+    setScreenStatus(`${route} screen`);
+    loadRoute(route);
+  };
+
+  const loadRoute = async (route) => {
+    try {
+      if (route === "home") await loadHome();
+      else if (route === "providers") await loadProviders();
+      else if (route === "models") await loadModels();
+      else if (route === "decisions") await loadDecisions();
+      setConnection(`updated ${formatTime(new Date().toISOString())}`);
+    } catch (error) {
+      if (error.message !== "API token required") {
+        setConnection(`update failed: ${error.message}`, true);
+      }
+    }
+  };
+
+  // ------------------------------------------------------------ home view
+  const fixButton = (check) => {
+    const fix = check.fix;
+    if (!fix) return null;
+    if (fix.kind === "link") {
+      const link = document.createElement("a");
+      link.className = "button small";
+      link.href = fix.href;
+      link.textContent = fix.label;
+      return link;
+    }
+    if (fix.kind === "action") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button small";
+      button.textContent = fix.label;
+      button.dataset.write = "true";
+      button.disabled = Boolean(state.session?.read_only);
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        setControlMessage("Starting the demo run…");
+        try {
+          await postJson(fix.path, fix.body || {});
+          setControlMessage("Demo run started.", "ok");
+          await loadHome();
+        } catch (error) {
+          setControlMessage(`Action failed: ${error.message}`, "error");
+        } finally {
+          button.disabled = Boolean(state.session?.read_only);
+        }
+      });
+      return button;
+    }
+    return null;
+  };
+
+  const renderChecklist = (home) => {
+    const list = $("checklist");
+    list.replaceChildren();
+    const checklist = home.checklist || { checks: [], passed: 0, total: 0 };
+    for (const check of checklist.checks) {
+      const item = document.createElement("li");
+      item.className = `check ${check.ok ? "check-pass" : "check-fail"}`;
+      const head = document.createElement("div");
+      head.className = "check-head";
+      head.appendChild(stateBadge(check.ok ? "healthy" : "failed", check.ok ? "done" : "needs action"));
+      addText(head, "strong", check.label, "check-label");
+      item.appendChild(head);
+      addText(item, "p", check.detail, "check-detail");
+      const meta = document.createElement("div");
+      meta.className = "check-meta";
+      addText(meta, "span", `source: ${check.source}`, "muted");
+      addText(meta, "span", `next: ${check.next_step}`, "muted");
+      item.appendChild(meta);
+      const action = fixButton(check);
+      if (action) {
+        const row = document.createElement("div");
+        row.className = "button-row";
+        row.appendChild(action);
+        item.appendChild(row);
+      }
+      list.appendChild(item);
+    }
+    $("checklist-progress").textContent = `${checklist.passed} of ${checklist.total} complete`;
+    $("checklist-summary").textContent = checklist.complete
+      ? "All checks pass. The console is ready."
+      : "Each item links to the screen or action that fixes it.";
+  };
+
+  const renderHomeStatus = (home) => {
+    const status = home.status || {};
+    const broker = status.broker || {};
+    const brokerBadge = stateBadge(
+      broker.status === "connected" ? "healthy" : broker.status === "unavailable" ? "failed" : "unknown",
+      broker.status || "unknown",
+    );
+    $("broker-state").replaceWith(brokerBadge);
+    brokerBadge.id = "broker-state";
+    $("broker-source").textContent = `source: TCP ${broker.host || "?"}:${broker.port || "?"}`;
+
+    const counts = status.counts || {};
+    $("outbox-depth").textContent = counts.outbox_depth === undefined || counts.outbox_depth === null
+      ? "insufficient data" : String(counts.outbox_depth);
+
+    const latency = status.latency || {};
+    $("latency-summary").textContent =
+      latency.count && latency.p50 !== null
+        ? `${formatNumber(latency.p50, 1)} / ${formatNumber(latency.p95, 1)} / ${formatNumber(latency.p99, 1)} ms`
+        : "insufficient data";
+    $("latency-source").textContent = latency.count
+      ? `source: ${latency.source || "latency.csv"} (${latency.count} samples)`
+      : "insufficient data: no latency artifact";
+
+    const grid = $("counts");
+    grid.replaceChildren();
+    for (const [label, value] of [
+      ["sent", counts.sent], ["acked", counts.acked], ["applied", counts.applied],
+      ["safe default", counts.safe_default], ["unconfirmed", counts.unconfirmed],
+      ["duplicate", (counts.discarded || {}).duplicate],
+    ]) {
+      const tile = document.createElement("div");
+      tile.className = "count";
+      addText(tile, "div", label, "count-label");
+      addText(tile, "div", value === undefined || value === null ? "insufficient data" : formatNumber(value), "count-value");
+      grid.appendChild(tile);
     }
 
-    renderProviders(state.providers || []);
-    renderCounts(state.counts || {});
+    renderProviderCards(status.providers || []);
+    const run = status.run || {};
+    $("run-pill").textContent = `run: ${run.status || "unknown"}`;
+    $("run-pill").className = `pill${run.status === "failed" ? " bad" : run.status === "running" ? " warn" : ""}`;
+    const running = run.status === "running" || run.status === "stopping";
+    $("run-start").disabled = running || Boolean(state.session?.read_only);
+    $("run-stop").disabled = !running || Boolean(state.session?.read_only);
   };
 
-  const renderProviders = (providers) => {
+  const renderProviderCards = (providers) => {
     const container = $("providers");
     container.replaceChildren();
     if (!providers.length) {
-      addText(container, "p", "No provider state has been observed.", "muted");
+      addText(container, "p", "No provider state observed yet. Open Providers to configure one.", "empty-state");
     }
     const select = $("mock-provider");
     const previous = select.value;
@@ -142,11 +353,7 @@
       const head = document.createElement("div");
       head.className = "provider-head";
       addText(head, "span", provider.name || "unknown", "provider-name");
-      const state = provider.health || "unknown";
-      addText(
-        head, "span", state,
-        `state state-${["healthy", "degraded", "failed"].includes(state) ? state : "unknown"}`
-      );
+      head.appendChild(stateBadge(provider.health || "unknown", provider.health || "unknown"));
       card.appendChild(head);
 
       const metrics = document.createElement("div");
@@ -154,24 +361,16 @@
       const ewma = document.createElement("span");
       ewma.append("EWMA ");
       addText(ewma, "strong", provider.ewma_ms === null || provider.ewma_ms === undefined
-        ? "—" : `${formatNumber(provider.ewma_ms, 1)} ms`);
+        ? "insufficient data" : `${formatNumber(provider.ewma_ms, 1)} ms`);
       metrics.appendChild(ewma);
       const circuit = document.createElement("span");
       circuit.append("circuit ");
       addText(circuit, "strong", provider.circuit || "unknown");
       metrics.appendChild(circuit);
-      const last = document.createElement("span");
-      last.append("last ");
-      addText(last, "strong", provider.last_latency_ms === null || provider.last_latency_ms === undefined
-        ? "—" : `${formatNumber(provider.last_latency_ms, 1)} ms`);
-      metrics.appendChild(last);
       card.appendChild(metrics);
-
-      addText(
-        card, "p",
+      addText(card, "p",
         provider.last_failover ? `Last failover: ${formatTime(provider.last_failover)}` : "No failover observed.",
-        "provider-failover"
-      );
+        "provider-failover");
       container.appendChild(card);
 
       const option = document.createElement("option");
@@ -184,168 +383,14 @@
     }
   };
 
-  const renderCounts = (counts) => {
-    const container = $("counts");
-    container.replaceChildren();
-    const discarded = counts.discarded || {};
-    const tiles = [
-      ["sent", counts.sent],
-      ["acked", counts.acked],
-      ["applied", counts.applied],
-      ["safe default", counts.safe_default],
-      ["outbox depth", counts.outbox_depth],
-      ["unconfirmed", counts.unconfirmed],
-      ["duplicate", discarded.duplicate],
-      ["late", discarded.late],
-    ];
-    for (const [label, value] of tiles) {
-      const tile = document.createElement("div");
-      tile.className = `count${["duplicate", "late"].includes(label) ? " count-discard" : ""}`;
-      addText(tile, "div", label, "count-label");
-      addText(tile, "div", formatNumber(value), "count-value");
-      container.appendChild(tile);
-    }
-  };
-
-  const setProviderMessage = (text, kind = "") => {
-    const message = $("provider-message");
-    message.textContent = text;
-    message.className = `control-message${kind ? ` ${kind}` : ""}`;
-  };
-
-  const providerPayload = () => ({
-    id: $("provider-id").value.trim(),
-    type: $("provider-type").value,
-    url: $("provider-url").value.trim(),
-    auth: {
-      type: $("provider-auth-type").value,
-      secret_env: $("provider-secret-env").value.trim(),
-    },
-    tags: [$("provider-tags").value],
-    priority: Number($("provider-priority").value),
-    region: $("provider-region").value.trim(),
-    cost_weight: Number($("provider-cost").value),
-    local_only_ok: $("provider-local-only-ok").checked,
-    health_url: $("provider-health-url").value.trim(),
-  });
-
-  const clearProviderForm = () => {
-    editingProviderId = "";
-    $("provider-form").reset();
-    $("provider-id").value = "";
-    $("provider-priority").value = "100";
-    $("provider-cost").value = "1";
-    $("provider-local-only-ok").checked = true;
-    $("provider-save").textContent = "Add provider";
-  };
-
-  const selectProviderForEdit = (provider) => {
-    editingProviderId = provider.id;
-    $("provider-id").value = provider.id || "";
-    $("provider-type").value = provider.type || "edgegrip_http";
-    $("provider-url").value = provider.url || "";
-    $("provider-auth-type").value = provider.auth?.type || "static_token";
-    $("provider-secret-env").value = provider.auth?.secret_env || "";
-    $("provider-tags").value = (provider.tags || ["local"])[0];
-    $("provider-priority").value = provider.priority ?? 100;
-    $("provider-region").value = provider.region || "";
-    $("provider-cost").value = provider.cost_weight ?? 1;
-    $("provider-local-only-ok").checked = provider.local_only_ok !== false;
-    $("provider-health-url").value = provider.health_url || "";
-    $("provider-save").textContent = "Save changes";
-  };
-
-  const renderProviderRegistry = (payload) => {
-    const container = $("provider-registry");
-    container.replaceChildren();
-    const providers = payload.providers || [];
-    if (!providers.length) {
-      addText(container, "p", "No providers configured. providers.yaml is loaded at startup.", "muted");
-      return;
-    }
-    for (const provider of providers) {
-      const card = document.createElement("article");
-      card.className = "provider registry-provider";
-      const head = document.createElement("div");
-      head.className = "provider-head";
-      addText(head, "span", provider.id, "provider-name");
-      addText(head, "span", (provider.tags || []).join("/") || "untagged", "tag");
-      addText(head, "span", provider.type, "muted");
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "button ghost small";
-      edit.textContent = "Edit";
-      edit.addEventListener("click", () => {
-        selectProviderForEdit(provider);
-        setProviderMessage(`Editing ${provider.id}.`, "ok");
-      });
-      head.appendChild(edit);
-      card.appendChild(head);
-
-      const metrics = document.createElement("div");
-      metrics.className = "provider-metrics";
-      const auth = provider.auth_status || provider.auth || {};
-      addText(metrics, "span", `auth ${auth.type || "unknown"}`, "muted");
-      addText(metrics, "span", `secret env ${provider.auth?.secret_env || "—"}`, "muted");
-      addText(metrics, "span", auth.configured ? "configured" : "missing env", auth.configured ? "state state-healthy" : "state state-failed");
-      addText(metrics, "span", auth.last_error ? "auth error" : "auth ok", auth.last_error ? "state state-failed" : "state state-healthy");
-      if (provider.health && provider.health.healthy !== undefined) {
-        addText(metrics, "span", provider.health.healthy ? "health ok" : "health failed", provider.health.healthy ? "state state-healthy" : "state state-failed");
-      }
-      card.appendChild(metrics);
-      addText(card, "p", provider.url, "muted");
-      container.appendChild(card);
-    }
-  };
-
-  const loadProviderRegistry = async () => {
-    try {
-      const payload = await api("/api/providers");
-      renderProviderRegistry(payload);
-    } catch (error) {
-      if (error.message !== "API token required") {
-        setProviderMessage(`Registry unavailable: ${error.message}`, "error");
-      }
-    }
-  };
-
-  const renderEvents = (events) => {
-    const container = $("events");
-    container.replaceChildren();
-    if (!events.length) {
-      addText(container, "p", "No events recorded.", "muted");
-      return;
-    }
-    for (const event of events.slice(0, 40)) {
-      const row = document.createElement("div");
-      row.className = `event event-severity-${event.severity || "info"}`;
-      addText(row, "span", formatTime(event.timestamp), "event-time");
-      addText(row, "span", event.kind || "event", "event-kind");
-      const message = document.createElement("span");
-      message.className = "event-message";
-      const provider = event.provider ? `[${event.provider}] ` : "";
-      const task = event.task_id ? ` (${event.task_id})` : "";
-      message.textContent = `${provider}${event.message || ""}${task}`;
-      row.appendChild(message);
-      container.appendChild(row);
-    }
-  };
-
   const renderLatencySummary = (data) => {
     const summary = $("latency-summary");
-    summary.replaceChildren();
-    const values = [
-      ["p50", data.p50], ["p95", data.p95], ["p99", data.p99],
-      ["min", data.min], ["max", data.max], ["samples", data.count],
-    ];
-    for (const [label, value] of values) {
-      const item = document.createElement("span");
-      item.append(`${label} `);
-      addText(item, "strong", value === null || value === undefined
-        ? "—" : formatNumber(value, label === "samples" ? 0 : 1));
-      summary.appendChild(item);
-    }
-    $("latency-chart").setAttribute(
+    if (!summary) return;
+    summary.textContent = data.count
+      ? `${formatNumber(data.p50, 1)} / ${formatNumber(data.p95, 1)} / ${formatNumber(data.p99, 1)} ms`
+      : "insufficient data";
+    const chart = $("latency-chart");
+    chart.setAttribute(
       "aria-label",
       `Latency chart. ${data.count || 0} samples. p50 ${formatNumber(data.p50, 1)} milliseconds, ` +
       `p95 ${formatNumber(data.p95, 1)}, p99 ${formatNumber(data.p99, 1)}.`
@@ -354,6 +399,7 @@
 
   const drawChart = (data) => {
     const canvas = $("latency-chart");
+    if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width < 10) return;
     const dpr = window.devicePixelRatio || 1;
@@ -381,16 +427,12 @@
     if (!points.length) {
       ctx.fillStyle = "#9fb0c0";
       ctx.textAlign = "center";
-      ctx.fillText("No latency points yet.", width / 2, height / 2);
+      ctx.fillText("insufficient data: no latency points", width / 2, height / 2);
       return;
     }
 
     const values = points.map((point) => Number(point.ms));
-    const maxValue = Math.max(
-      ...values,
-      data.p99 || 0,
-      1
-    ) * 1.12;
+    const maxValue = Math.max(...values, data.p99 || 0, 1) * 1.12;
     const xFor = (index) => left + (points.length === 1 ? plotWidth / 2 : (index / (points.length - 1)) * plotWidth);
     const yFor = (value) => top + plotHeight - (Math.max(0, value) / maxValue) * plotHeight;
 
@@ -427,15 +469,9 @@
       ctx.lineTo(width - right, y);
       ctx.stroke();
       ctx.fillStyle = color;
-      // Keep p95 and p99 labels apart when their values are close.
       const atLeft = label === "p50";
-      const labelY = label === "p99" ? y + 12 : y - 8;
       ctx.textAlign = atLeft ? "left" : "right";
-      ctx.fillText(
-        `${label} ${Number(value).toFixed(1)}`,
-        atLeft ? left + 4 : width - right - 4,
-        labelY
-      );
+      ctx.fillText(`${label} ${Number(value).toFixed(1)}`, atLeft ? left + 4 : width - right - 4, label === "p99" ? y + 12 : y - 8);
     }
     ctx.setLineDash([]);
 
@@ -465,48 +501,11 @@
     ctx.strokeStyle = "#6ec6ff";
     ctx.lineWidth = 2;
     ctx.stroke();
-
-    if (points.length <= 40) {
-      ctx.fillStyle = "#cfe8fa";
-      for (let index = 0; index < points.length; index += 1) {
-        ctx.beginPath();
-        ctx.arc(xFor(index), yFor(Number(points[index].ms)), 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  };
-
-  const loadState = async () => {
-    const [state, latency, events] = await Promise.all([
-      api("/api/state"),
-      api("/api/latency"),
-      api("/api/events?limit=100"),
-    ]);
-    renderState(state);
-    lastLatency = latency;
-    renderLatencySummary(latency);
-    drawChart(latency);
-    renderEvents(events);
-  };
-
-  const loadAll = async () => {
-    if (loading) return;
-    loading = true;
-    try {
-      await loadState();
-      setConnection(`updated ${formatTime(new Date().toISOString())}`);
-    } catch (error) {
-      if (error.message !== "API token required") {
-        setConnection(`update failed: ${error.message}`, true);
-      }
-    } finally {
-      loading = false;
-    }
   };
 
   const loadFrame = async () => {
-    if (frameLoading) return;
-    frameLoading = true;
+    if (state.frameLoading || currentRoute() !== "home") return;
+    state.frameLoading = true;
     try {
       const response = await fetch("/stream/frame", {
         headers: authHeaders(),
@@ -524,78 +523,565 @@
       const url = URL.createObjectURL(blob);
       const image = $("live-frame");
       image.onload = () => {
-        if (lastFrameObjectUrl) URL.revokeObjectURL(lastFrameObjectUrl);
-        lastFrameObjectUrl = url;
+        if (state.lastFrameObjectUrl) URL.revokeObjectURL(state.lastFrameObjectUrl);
+        state.lastFrameObjectUrl = url;
       };
       image.src = url;
       $("frame-status").textContent = `frame ${formatTime(new Date().toISOString())}`;
-    } catch (error) {
+    } catch (_) {
       $("frame-status").textContent = "frame unavailable";
     } finally {
-      frameLoading = false;
+      state.frameLoading = false;
     }
   };
 
-  const providerAction = async (action) => {
-    const id = editingProviderId || $("provider-id").value.trim();
-    if (!id) {
-      setProviderMessage("Select a provider or enter its ID.", "error");
+  const loadHome = async () => {
+    const home = await api("/api/home");
+    state.home = home;
+    applySession({
+      ...state.session,
+      environment: home.environment,
+      demo: home.synthetic || state.session?.demo,
+      synthetic: home.synthetic,
+    });
+    renderChecklist(home);
+    renderHomeStatus(home);
+    renderLatencySummary(home.status.latency);
+    const latency = await api("/api/latency");
+    state.lastLatency = latency;
+    drawChart(latency);
+    if (currentRoute() === "home") loadFrame();
+  };
+
+  // ------------------------------------------------------------- providers
+  const loadProviders = async () => {
+    const [registry, status] = await Promise.all([api("/api/providers"), api("/api/state")]);
+    state.registry = registry.providers || [];
+    state.liveProviders = status.providers || [];
+    renderProviderTable();
+  };
+
+  const observedFor = (providerId) =>
+    state.liveProviders.find((item) => item.name === providerId) || {};
+
+  const renderProviderTable = () => {
+    const body = $("provider-rows");
+    body.replaceChildren();
+    $("provider-empty").hidden = state.registry.length > 0;
+    for (const provider of state.registry) {
+      const observed = observedFor(provider.id);
+      const row = document.createElement("tr");
+
+      const name = document.createElement("td");
+      addText(name, "strong", provider.id);
+      addText(name, "div", provider.url, "muted url");
+      row.appendChild(name);
+
+      const health = document.createElement("td");
+      health.appendChild(stateBadge(observed.health || (provider.health?.healthy ? "healthy" : "unknown"),
+        observed.health || (provider.health?.healthy ? "healthy" : "unknown")));
+      row.appendChild(health);
+
+      const latency = document.createElement("td");
+      const ewma = observed.ewma_ms ?? observed.last_latency_ms;
+      latency.textContent = ewma === null || ewma === undefined ? "insufficient data" : `${formatNumber(ewma, 1)} ms`;
+      row.appendChild(latency);
+
+      const circuit = document.createElement("td");
+      circuit.textContent = observed.circuit || "unknown";
+      row.appendChild(circuit);
+
+      const auth = document.createElement("td");
+      const status = provider.auth_status || {};
+      auth.appendChild(stateBadge(status.configured ? "healthy" : "failed", status.configured ? "configured" : "missing env"));
+      addText(auth, "div", status.secret_env ? `env ${status.secret_env}` : `auth ${provider.auth?.type || "unknown"}`, "muted");
+      row.appendChild(auth);
+
+      const tag = document.createElement("td");
+      for (const value of provider.tags || []) {
+        addText(tag, "span", value, "tag");
+      }
+      row.appendChild(tag);
+
+      const version = document.createElement("td");
+      version.textContent = provider.model_version || "not recorded";
+      row.appendChild(version);
+
+      const actions = document.createElement("td");
+      actions.className = "row-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "button small";
+      edit.textContent = "Edit";
+      edit.addEventListener("click", () => openProviderDialog(provider));
+      const test = document.createElement("button");
+      test.type = "button";
+      test.className = "button small";
+      test.textContent = "Test";
+      test.dataset.write = "true";
+      test.disabled = Boolean(state.session?.read_only);
+      test.addEventListener("click", () => testProvider(provider.id));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button small danger";
+      remove.textContent = "Remove";
+      remove.dataset.write = "true";
+      remove.disabled = Boolean(state.session?.read_only);
+      remove.addEventListener("click", () => removeProvider(provider.id));
+      actions.append(edit, test, remove);
+      row.appendChild(actions);
+      body.appendChild(row);
+    }
+  };
+
+  const setProviderMessage = (text, kind = "") => {
+    const element = $("provider-message");
+    element.textContent = text;
+    element.className = `control-message${kind ? ` ${kind}` : ""}`;
+  };
+
+  const setDialogMessage = (text, kind = "") => {
+    const element = $("provider-dialog-message");
+    element.textContent = text;
+    element.className = `control-message${kind ? ` ${kind}` : ""}`;
+  };
+
+  const providerPayload = () => {
+    const authType = $("provider-auth-type").value;
+    const auth = { type: authType };
+    const secretEnv = $("provider-secret-env").value.trim();
+    if (secretEnv) auth.secret_env = secretEnv;
+    return {
+      id: $("provider-id").value.trim(),
+      type: $("provider-type").value,
+      url: $("provider-url").value.trim(),
+      auth,
+      tags: [$("provider-tags").value],
+      priority: Number($("provider-priority").value),
+      region: $("provider-region").value.trim(),
+      cost_weight: Number($("provider-cost").value),
+      local_only_ok: $("provider-local-only-ok").checked,
+      health_url: $("provider-health-url").value.trim(),
+    };
+  };
+
+  const resetProviderForm = () => {
+    state.editingProviderId = "";
+    $("provider-form").reset();
+    $("provider-id").value = "";
+    $("provider-id").disabled = false;
+    $("provider-priority").value = "100";
+    $("provider-cost").value = "1";
+    $("provider-local-only-ok").checked = true;
+    $("provider-save").textContent = "Add provider";
+    setDialogMessage("");
+    showProviderStep(1);
+  };
+
+  const showProviderStep = (step) => {
+    for (const element of document.querySelectorAll("#provider-dialog .wizard-step")) {
+      element.hidden = Number(element.dataset.step) !== step;
+    }
+    $("provider-next").hidden = step !== 1;
+    $("provider-back").hidden = step !== 2;
+    $("provider-save").disabled = step !== 2 || Boolean(state.session?.read_only);
+    $("provider-dialog-title").textContent = state.editingProviderId
+      ? `Edit provider ${state.editingProviderId}` : "Add provider";
+  };
+
+  const openProviderDialog = (provider = null) => {
+    resetProviderForm();
+    if (provider) {
+      state.editingProviderId = provider.id;
+      $("provider-id").value = provider.id || "";
+      $("provider-id").disabled = true;
+      $("provider-type").value = provider.type || "edgegrip_http";
+      $("provider-url").value = provider.url || "";
+      $("provider-auth-type").value = provider.auth?.type || "static_token";
+      $("provider-secret-env").value = provider.auth?.secret_env || "";
+      $("provider-tags").value = (provider.tags || ["local"])[0];
+      $("provider-priority").value = provider.priority ?? 100;
+      $("provider-region").value = provider.region || "";
+      $("provider-cost").value = provider.cost_weight ?? 1;
+      $("provider-local-only-ok").checked = provider.local_only_ok !== false;
+      $("provider-health-url").value = provider.health_url || "";
+      $("provider-save").textContent = "Save changes";
+      showProviderStep(1);
+    }
+    if (typeof $("provider-dialog").showModal === "function") {
+      $("provider-dialog").showModal();
+      $("provider-id").focus();
+    }
+  };
+
+  const saveProvider = async (event) => {
+    event.preventDefault();
+    if (state.editingProviderId) {
+      await sendProvider("PUT");
+    } else {
+      await sendProvider("POST");
+    }
+  };
+
+  const sendProvider = async (method) => {
+    const payload = providerPayload();
+    if (!payload.id) {
+      setDialogMessage("Provider ID is required.", "error");
       return;
     }
     try {
-      const result = await postJson(`/api/providers/${encodeURIComponent(id)}/${action}`, {});
-      if (action === "test") {
-        const auth = result.auth || {};
-        setProviderMessage(
-          `${id}: ${result.ok ? "connection ok" : "connection failed"} · ` +
-          `${auth.configured ? "auth configured" : "auth missing"}` +
-          `${result.status_code ? ` · HTTP ${result.status_code}` : ""}` +
-          `${result.detail ? ` · ${result.detail}` : ""}`,
-          result.ok ? "ok" : "error"
-        );
+      if (method === "PUT") {
+        await api(`/api/providers/${encodeURIComponent(state.editingProviderId)}`, { method: "PUT", body: payload });
+        setProviderMessage(`Saved ${payload.id}.`, "ok");
       } else {
-        setProviderMessage(
-          `${id}: credentials ${result.ok ? "refreshed" : "not refreshed"}`,
-          result.ok ? "ok" : "error"
-        );
+        await postJson("/api/providers", payload);
+        setProviderMessage(`Added ${payload.id}.`, "ok");
       }
-      await loadProviderRegistry();
+      $("provider-dialog").close();
+      await loadProviders();
+      if (state.home) await loadHome();
     } catch (error) {
-      setProviderMessage(`${action} failed: ${error.message}`, "error");
+      setDialogMessage(`Save rejected: ${error.message}`, "error");
     }
   };
 
-  const setMessage = (text, kind = "") => {
-    const message = $("control-message");
-    message.textContent = text;
-    message.className = `control-message${kind ? ` ${kind}` : ""}`;
+  const testProvider = async (providerId) => {
+    try {
+      const result = await postJson(`/api/providers/${encodeURIComponent(providerId)}/test`, {});
+      setProviderMessage(
+        `${providerId}: ${result.ok ? "connection ok" : "connection failed"} · ` +
+        `${result.auth?.configured ? "auth configured" : "auth missing"}` +
+        `${result.status_code ? ` · HTTP ${result.status_code}` : ""}` +
+        `${result.detail ? ` · ${result.detail}` : ""}`,
+        result.ok ? "ok" : "error",
+      );
+      await loadProviders();
+    } catch (error) {
+      setProviderMessage(`Test failed: ${error.message}`, "error");
+    }
   };
 
-  const runPayload = () => {
-    const endpoints = $("run-endpoints").value
-      .split(/[\n,]+/)
-      .map((value) => value.trim())
-      .filter(Boolean);
-    return {
-      source: $("run-source").value,
-      fps: Number($("run-fps").value),
-      deadline_ms: Number($("run-deadline").value),
-      duration: Number($("run-duration").value),
-      camera: Number($("run-camera").value),
-      endpoints,
+  const showConfirm = (text) => new Promise((resolve) => {
+    $("confirm-text").textContent = text;
+    const dialog = $("confirm-dialog");
+    const finish = (value) => {
+      dialog.removeEventListener("close", onClose);
+      resolve(value === "yes");
     };
+    const onClose = () => finish(dialog.returnValue);
+    dialog.addEventListener("close", onClose);
+    if (typeof dialog.showModal === "function") dialog.showModal();
+  });
+
+  const removeProvider = async (providerId) => {
+    if (!(await showConfirm(`Remove provider ${providerId}? The environment secret is not deleted.`))) return;
+    try {
+      await api(`/api/providers/${encodeURIComponent(providerId)}?confirm=true`, { method: "DELETE" });
+      setProviderMessage(`Removed ${providerId}.`, "ok");
+      await loadProviders();
+      if (state.home) await loadHome();
+    } catch (error) {
+      setProviderMessage(`Remove rejected: ${error.message}`, "error");
+    }
   };
+
+  // ---------------------------------------------------------------- models
+  const loadModels = async () => {
+    const models = await api("/api/models");
+    state.models = models;
+    renderModels(models);
+  };
+
+  const hashText = (status) => ({
+    verified: "verified",
+    mismatch: "mismatch",
+    missing: "artifact missing",
+    not_checked: "not checked",
+  }[status] || "unknown");
+
+  const renderModels = (payload) => {
+    const body = $("model-rows");
+    body.replaceChildren();
+    const empty = $("model-empty");
+    $("model-source").textContent = `source: ${payload.source}`;
+    $("model-source-line").textContent = payload.insufficient_data
+      ? `${payload.reason} Next step: ${payload.next_step}`
+      : `source: /api/models · ${payload.source}`;
+    if (payload.insufficient_data) {
+      empty.hidden = false;
+      empty.textContent = `insufficient data — ${payload.reason} Next step: ${payload.next_step}`;
+      return;
+    }
+    empty.hidden = true;
+    for (const model of payload.models || []) {
+      const row = document.createElement("tr");
+      const name = document.createElement("td");
+      addText(name, "strong", model.model_id);
+      row.appendChild(name);
+
+      const pinned = document.createElement("td");
+      pinned.textContent = model.pinned_version || "not pinned";
+      row.appendChild(pinned);
+
+      const versions = document.createElement("td");
+      for (const version of model.versions || []) {
+        const line = document.createElement("div");
+        addText(line, "span", version.version, version.pinned ? "tag pinned" : "muted");
+        if (version.pinned) addText(line, "span", " pinned", "muted");
+        versions.appendChild(line);
+      }
+      row.appendChild(versions);
+
+      const hash = document.createElement("td");
+      const pinnedVersion = (model.versions || []).find((item) => item.pinned);
+      if (!pinnedVersion) {
+        hash.textContent = "not pinned";
+      } else {
+        const good = pinnedVersion.hash_status === "verified";
+        hash.appendChild(stateBadge(good ? "healthy" : "failed", hashText(pinnedVersion.hash_status)));
+        addText(hash, "div", pinnedVersion.sha256 ? `sha256 ${pinnedVersion.sha256.slice(0, 12)}…` : "", "muted");
+      }
+      row.appendChild(hash);
+
+      const providers = document.createElement("td");
+      for (const item of model.providers || []) {
+        const line = document.createElement("div");
+        addText(line, "span", item.id, "muted");
+        addText(line, "span", ` ${item.version || "version not recorded"}`, "");
+        addText(line, "span", ` ${item.status}`, item.status === "match" ? "muted ok-text" : "muted");
+        providers.appendChild(line);
+      }
+      if (!(model.providers || []).length) {
+        addText(providers, "div", "no providers configured", "muted");
+      }
+      row.appendChild(providers);
+
+      const rollback = document.createElement("td");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button small";
+      button.dataset.write = "true";
+      button.textContent = "Roll back…";
+      button.disabled = !model.rollback_to || Boolean(state.session?.read_only);
+      button.addEventListener("click", () => openRollback(model));
+      rollback.appendChild(button);
+      row.appendChild(rollback);
+      body.appendChild(row);
+    }
+  };
+
+  const openRollback = (model) => {
+    state.rollbackModel = model;
+    $("rollback-text").textContent =
+      `Move the pin for ${model.model_id} from ${model.pinned_version} to another version?`;
+    const select = $("rollback-version");
+    select.replaceChildren();
+    for (const version of model.versions || []) {
+      if (version.version === model.pinned_version) continue;
+      const option = document.createElement("option");
+      option.value = version.version;
+      option.textContent = version.version;
+      if (version.version === model.rollback_to) option.selected = true;
+      select.appendChild(option);
+    }
+    if (typeof $("rollback-dialog").showModal === "function") $("rollback-dialog").showModal();
+  };
+
+  const submitRollback = async (event) => {
+    event.preventDefault();
+    const model = state.rollbackModel;
+    if (!model) return;
+    try {
+      const result = await postJson(`/api/models/${encodeURIComponent(model.model_id)}/rollback`, {
+        confirm: true,
+        to_version: $("rollback-version").value,
+      });
+      $("rollback-dialog").close();
+      setConnection(`rolled back ${result.model_id} to ${result.version}`);
+      await loadModels();
+      if (state.home) await loadHome();
+    } catch (error) {
+      setConnection(`rollback failed: ${error.message}`, true);
+    }
+  };
+
+  // ------------------------------------------------------------- decisions
+  const filterParams = () => {
+    const params = new URLSearchParams();
+    const q = $("filter-q").value.trim();
+    const decider = $("filter-decider").value;
+    const outcome = $("filter-outcome").value;
+    const action = $("filter-action").value.trim();
+    const since = $("filter-since").value;
+    const until = $("filter-until").value;
+    if (q) params.set("q", q);
+    if (decider) params.set("decider", decider);
+    if (outcome) params.set("outcome", outcome);
+    if (action) params.set("action", action);
+    if (since) params.set("since", new Date(since).toISOString());
+    if (until) params.set("until", new Date(until).toISOString());
+    params.set("limit", "100");
+    return params;
+  };
+
+  const loadDecisions = async () => {
+    const decisions = await api(`/api/decisions?${filterParams().toString()}`);
+    state.decisions = decisions;
+    renderDecisions(decisions);
+  };
+
+  const renderDecisions = (payload) => {
+    const body = $("decision-rows");
+    const keepTask = state.selected?.task_id;
+    body.replaceChildren();
+    state.selected = null;
+    $("decision-source").textContent = `source: ${payload.source}`;
+    $("decision-source-line").textContent = payload.insufficient_data
+      ? `${payload.reason} Next step: ${payload.next_step}`
+      : `source: ${payload.source} · ${payload.provider_note}`;
+
+    const empty = $("decision-empty");
+    if (payload.insufficient_data) {
+      empty.hidden = false;
+      empty.textContent = `insufficient data — ${payload.reason} Next step: ${payload.next_step}`;
+      $("label-progress-text").textContent = "insufficient data";
+      $("label-progress-bar").style.width = "0%";
+      return;
+    }
+    empty.hidden = (payload.rows || []).length > 0;
+    empty.textContent = (payload.rows || []).length ? "" : "No decisions match these filters yet.";
+
+    const total = payload.total ?? 0;
+    if (payload.progress === null || payload.total === 0) {
+      $("label-progress-text").textContent = "No decisions recorded yet — insufficient data for a progress bar.";
+      $("label-progress-bar").style.width = "0%";
+    } else {
+      const percent = Math.round((payload.progress || 0) * 100);
+      $("label-progress-text").textContent =
+        `${payload.labeled} of ${total} labelled · ${percent}%`;
+      $("label-progress-bar").style.width = `${percent}%`;
+    }
+    const progressbar = document.querySelector(".progress-track");
+    progressbar.setAttribute("aria-valuenow", String(Math.round((payload.progress || 0) * 100)));
+
+    for (const [index, row] of (payload.rows || []).entries()) {
+      const tr = document.createElement("tr");
+      tr.tabIndex = 0;
+      tr.dataset.index = String(index);
+      tr.addEventListener("click", () => selectDecision(row));
+      tr.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          selectDecision(row);
+        }
+      });
+      addText(tr, "td", formatTime(row.ts), "nowrap");
+      addText(tr, "td", row.task_id, "nowrap");
+      addText(tr, "td", row.decider, "");
+      addText(tr, "td", row.action, "");
+      addText(tr, "td", row.confidence === null || row.confidence === undefined ? "—" : formatNumber(row.confidence, 3), "");
+      const outcome = document.createElement("td");
+      outcome.appendChild(stateBadge(
+        row.outcome === "success" ? "healthy" : row.outcome === "fail" ? "failed" : "unknown",
+        row.outcome || "unknown",
+      ));
+      tr.appendChild(outcome);
+      addText(tr, "td", "not recorded", "muted");
+      addText(tr, "td", row.tokens_in + row.tokens_out ? String(row.tokens_in + row.tokens_out) : "—", "");
+      addText(tr, "td", row.cost ? `$${formatNumber(row.cost, 6)}` : "—", "");
+      body.appendChild(tr);
+    }
+    if (keepTask) {
+      const row = (payload.rows || []).find((item) => item.task_id === keepTask);
+      if (row) {
+        state.selected = row;
+        for (const tr of document.querySelectorAll("#decision-rows tr")) {
+          tr.classList.toggle("selected", Number(tr.dataset.index) === (payload.rows || []).indexOf(row));
+        }
+        fillDrawer(row);
+      }
+    }
+  };
+
+  const fillDrawer = (row) => {
+    const body = $("drawer-body");
+    body.replaceChildren();
+    const list = document.createElement("dl");
+    list.className = "detail-list";
+    for (const [label, value] of [
+      ["Task", row.task_id], ["Time", formatTime(row.ts)], ["Decider", row.decider],
+      ["Action", row.action], ["Confidence", row.confidence === null ? "—" : formatNumber(row.confidence, 3)],
+      ["Outcome", row.outcome], ["Gate result", row.gate_result || "not recorded"],
+      ["Tree / leaf", row.tree_version ? `${row.tree_version} · leaf ${row.leaf_id}` : "not recorded"],
+      ["Tokens in / out", `${row.tokens_in} / ${row.tokens_out}`],
+      ["Cost", `$${formatNumber(row.cost, 6)}`],
+      ["Audited", row.audited ? "yes" : "no"],
+      ["Audit sampled", row.audit_sampled ? "yes" : "no"],
+    ]) {
+      addText(list, "dt", label);
+      addText(list, "dd", String(value));
+    }
+    addText(list, "dt", "Features");
+    const features = document.createElement("dd");
+    addText(features, "pre", JSON.stringify(row.features || {}, null, 2), "features");
+    list.appendChild(features);
+    addText(list, "dt", "Explanation");
+    addText(list, "dd", row.explanation || "not recorded");
+    addText(list, "dt", "Provider");
+    addText(list, "dd", "not recorded in decision_log");
+    body.appendChild(list);
+  };
+
+  const selectDecision = (row) => {
+    state.selected = row;
+    for (const tr of document.querySelectorAll("#decision-rows tr")) {
+      tr.classList.toggle("selected", Number(tr.dataset.index) === (state.decisions.rows || []).indexOf(row));
+    }
+    fillDrawer(row);
+    $("drawer-message").textContent = "Select 1, 2 or 3 to label this task.";
+    if (typeof $("decision-drawer").showModal === "function") $("decision-drawer").showModal();
+  };
+
+  const labelSelected = async (outcome) => {
+    if (!state.selected) return;
+    const taskId = state.selected.task_id;
+    try {
+      const result = await postJson(`/api/decisions/${encodeURIComponent(taskId)}/outcome`, { outcome });
+      $("drawer-message").textContent = `${taskId}: ${result.rows_updated} row(s) labelled ${outcome}.`;
+      await loadDecisions();
+      if (state.home) await loadHome();
+    } catch (error) {
+      $("drawer-message").textContent = `Label failed: ${error.message}`;
+    }
+  };
+
+  // -------------------------------------------------------------- run/mock
+  const setControlMessage = (text, kind = "") => {
+    const element = $("control-message");
+    element.textContent = text;
+    element.className = `control-message${kind ? ` ${kind}` : ""}`;
+  };
+
+  const runPayload = () => ({
+    source: $("run-source").value,
+    fps: Number($("run-fps").value),
+    deadline_ms: Number($("run-deadline").value),
+    duration: Number($("run-duration").value),
+    camera: Number($("run-camera").value),
+    endpoints: $("run-endpoints").value
+      .split(/[\n,]+/).map((value) => value.trim()).filter(Boolean),
+  });
 
   const bindControls = () => {
     $("run-form").addEventListener("submit", async (event) => {
       event.preventDefault();
-      setMessage("Starting run…");
+      setControlMessage("Starting run…");
       try {
         const result = await postJson("/api/run/start", runPayload());
-        setMessage(`Run ${result.run_id || ""} is ${result.status}.`, "ok");
-        await loadAll();
+        setControlMessage(`Run ${result.run_id || ""} is ${result.status}.`, "ok");
+        await loadHome();
       } catch (error) {
-        setMessage(`Start rejected: ${error.message}`, "error");
+        setControlMessage(`Start rejected: ${error.message}`, "error");
       }
     });
 
@@ -603,30 +1089,26 @@
       if (!window.confirm("Stop the active run? In-flight work may be abandoned.")) return;
       try {
         const result = await postJson("/api/run/stop", {});
-        setMessage(`Run is now ${result.status}.`, "ok");
-        await loadAll();
+        setControlMessage(`Run is now ${result.status}.`, "ok");
+        await loadHome();
       } catch (error) {
-        setMessage(`Stop rejected: ${error.message}`, "error");
+        setControlMessage(`Stop rejected: ${error.message}`, "error");
       }
     });
 
     const mock = async (action) => {
       const provider = $("mock-provider").value;
       if (!provider) {
-        setMessage("No mock provider selected.", "error");
+        setControlMessage("No mock provider selected.", "error");
         return;
       }
-      const description = action === "slow" ? "force slow responses on" : `${action} on`;
-      if (!window.confirm(`Apply ${description} ${provider}? This control is for local mocks only.`)) return;
+      if (!window.confirm(`Apply ${action} to ${provider}? This control is for local mocks only.`)) return;
       try {
-        await postJson(`/api/mock/${encodeURIComponent(provider)}/${action}`, {
-          confirm: true,
-          ms: 1500,
-        });
-        setMessage(`Mock ${provider}: ${action} applied.`, "ok");
-        await loadAll();
+        await postJson(`/api/mock/${encodeURIComponent(provider)}/${action}`, { confirm: true, ms: 1500 });
+        setControlMessage(`Mock ${provider}: ${action} applied.`, "ok");
+        await loadHome();
       } catch (error) {
-        setMessage(`Mock control refused: ${error.message}`, "error");
+        setControlMessage(`Mock control refused: ${error.message}`, "error");
       }
     };
     $("mock-fail").addEventListener("click", () => mock("fail"));
@@ -634,100 +1116,143 @@
     $("mock-reset").addEventListener("click", () => mock("reset"));
 
     $("actuator-stop").addEventListener("click", async () => {
-      if (!window.confirm(
-        "Send a software stop? This is NOT an emergency stop and does not cut servo power. Continue?"
-      )) return;
+      if (!window.confirm("Send a software stop? This is NOT an emergency stop and does not cut servo power. Continue?")) return;
       try {
         const result = await api("/api/stop", { method: "POST" });
-        setMessage(
-          `${result.message || "Software stop requested."} ` +
-          `(not an emergency stop: ${result.not_an_emergency_stop ? "yes" : "see response"})`,
-          result.ok ? "ok" : "error"
+        setControlMessage(
+          `${result.message || "Software stop requested."} (not an emergency stop: ${result.not_an_emergency_stop ? "yes" : "see response"})`,
+          result.ok ? "ok" : "error",
         );
-        await loadAll();
+        await loadHome();
       } catch (error) {
-        setMessage(`Software stop failed: ${error.message}`, "error");
+        setControlMessage(`Software stop failed: ${error.message}`, "error");
       }
     });
 
-    $("provider-form").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const payload = providerPayload();
-      if (!payload.id) {
-        setProviderMessage("Provider ID is required.", "error");
-        return;
-      }
-      try {
-        if (editingProviderId) {
-          await api(`/api/providers/${encodeURIComponent(editingProviderId)}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-          setProviderMessage(`Saved ${payload.id}.`, "ok");
-        } else {
-          await postJson("/api/providers", payload);
-          setProviderMessage(`Added ${payload.id}.`, "ok");
+    $("provider-add").addEventListener("click", () => openProviderDialog());
+    $("provider-next").addEventListener("click", () => {
+      const step = document.querySelector("#provider-dialog .wizard-step[data-step='1']");
+      for (const input of step.querySelectorAll("input, select")) {
+        if (!input.checkValidity()) {
+          input.reportValidity();
+          return;
         }
-        clearProviderForm();
-        await loadProviderRegistry();
-      } catch (error) {
-        setProviderMessage(`Save rejected: ${error.message}`, "error");
       }
+      showProviderStep(2);
     });
-
-    $("provider-remove").addEventListener("click", async () => {
-      const id = editingProviderId || $("provider-id").value.trim();
-      if (!id) {
-        setProviderMessage("Select a provider or enter its ID.", "error");
+    $("provider-back").addEventListener("click", () => showProviderStep(1));
+    $("provider-cancel").addEventListener("click", () => $("provider-dialog").close());
+    $("provider-form").addEventListener("submit", saveProvider);
+    $("provider-test").addEventListener("click", async () => {
+      const providerId = state.editingProviderId || $("provider-id").value.trim();
+      if (!providerId) {
+        setDialogMessage("Enter a provider ID first.", "error");
         return;
       }
-      if (!window.confirm(`Remove provider ${id}? The environment secret is not deleted.`)) return;
+      setDialogMessage("Testing…");
       try {
-        await api(`/api/providers/${encodeURIComponent(id)}`, { method: "DELETE" });
-        setProviderMessage(`Removed ${id}.`, "ok");
-        clearProviderForm();
-        await loadProviderRegistry();
+        const result = await postJson(`/api/providers/${encodeURIComponent(providerId)}/test`, {});
+        setDialogMessage(
+          `${result.ok ? "Connection ok" : "Connection failed"}${result.detail ? ` · ${result.detail}` : ""}`,
+          result.ok ? "ok" : "error",
+        );
       } catch (error) {
-        setProviderMessage(`Remove rejected: ${error.message}`, "error");
+        setDialogMessage(`Test failed: ${error.message}`, "error");
+      }
+    });
+    $("provider-refresh").addEventListener("click", async () => {
+      const providerId = state.editingProviderId || $("provider-id").value.trim();
+      if (!providerId) {
+        setDialogMessage("Enter a provider ID first.", "error");
+        return;
+      }
+      setDialogMessage("Refreshing credentials…");
+      try {
+        const result = await postJson(`/api/providers/${encodeURIComponent(providerId)}/refresh`, {});
+        setDialogMessage(
+          `Credentials ${result.ok ? "refreshed" : "not refreshed"}.`,
+          result.ok ? "ok" : "error",
+        );
+      } catch (error) {
+        setDialogMessage(`Refresh failed: ${error.message}`, "error");
       }
     });
 
-    $("provider-test").addEventListener("click", () => providerAction("test"));
-    $("provider-refresh").addEventListener("click", () => providerAction("refresh"));
-    $("provider-clear").addEventListener("click", () => {
-      clearProviderForm();
-      setProviderMessage("Form cleared.");
+    $("rollback-form").addEventListener("submit", submitRollback);
+    $("rollback-cancel").addEventListener("click", () => $("rollback-dialog").close());
+
+    $("decision-filters").addEventListener("submit", (event) => {
+      event.preventDefault();
+      loadDecisions().catch((error) => setConnection(`filters failed: ${error.message}`, true));
+    });
+    $("filter-clear").addEventListener("click", () => {
+      $("decision-filters").reset();
+      loadDecisions().catch((error) => setConnection(`filters failed: ${error.message}`, true));
+    });
+    $("drawer-close").addEventListener("click", () => $("decision-drawer").close());
+    for (const button of document.querySelectorAll("[data-label]")) {
+      button.addEventListener("click", () => labelSelected(button.dataset.label));
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if (!$("decision-drawer").open) return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)) return;
+      const outcome = { "1": "success", "2": "fail", "3": "unknown" }[event.key];
+      if (outcome) {
+        event.preventDefault();
+        labelSelected(outcome);
+      }
     });
 
-    $("auth-form").addEventListener("submit", (event) => {
+    $("auth-form").addEventListener("submit", async (event) => {
       event.preventDefault();
-      token = $("auth-token").value.trim();
-      if (!token) return;
-      sessionStorage.setItem(TOKEN_KEY, token);
+      state.token = $("auth-token").value.trim();
+      if (!state.token) return;
+      sessionStorage.setItem(TOKEN_KEY, state.token);
       $("auth-token").value = "";
-      authPromptOpen = false;
+      state.authPromptOpen = false;
       $("auth-dialog").close();
       $("auth-button").hidden = false;
-      loadAll();
-      loadFrame();
+      await startConsole();
     });
-
     $("auth-cancel").addEventListener("click", () => {
       $("auth-token").value = "";
       $("auth-dialog").close();
     });
-
     $("auth-dialog").addEventListener("close", () => {
-      authPromptOpen = false;
+      state.authPromptOpen = false;
       $("auth-token").value = "";
     });
-
     $("auth-button").addEventListener("click", showAuth);
 
+    window.addEventListener("hashchange", showRoute);
     window.addEventListener("resize", () => {
-      if (lastLatency) drawChart(lastLatency);
+      if (state.lastLatency) drawChart(state.lastLatency);
     });
+  };
+
+  // ---------------------------------------------------------------- startup
+  const poll = async () => {
+    if (currentRoute() !== "home" || state.loading) return;
+    state.loading = true;
+    try {
+      await loadHome();
+    } catch (error) {
+      if (error.message !== "API token required") setConnection(`update failed: ${error.message}`, true);
+    } finally {
+      state.loading = false;
+    }
+  };
+
+  const startConsole = async () => {
+    const session = await api("/api/session");
+    applySession(session);
+    await loadRoute(currentRoute());
+    if (!state.started) {
+      state.started = true;
+      setInterval(poll, 4000);
+      setInterval(loadFrame, 1000);
+    }
   };
 
   const boot = async () => {
@@ -736,20 +1261,21 @@
       const health = await fetch("/healthz", { cache: "no-store" }).then((response) => response.json());
       if (health.auth_required) {
         $("auth-button").hidden = false;
-        if (!token) {
+        if (!state.token) {
           showAuth();
           return;
         }
       }
     } catch (_) {
-      // The API poll below reports the failure.
+      // The session call below reports the failure.
     }
-    await loadAll();
-    await loadFrame();
-    await loadProviderRegistry();
-    setInterval(loadAll, 2000);
-    setInterval(loadFrame, 1000);
-    setInterval(loadProviderRegistry, 5000);
+    try {
+      await startConsole();
+    } catch (error) {
+      if (error.message !== "API token required") {
+        setConnection(`console unavailable: ${error.message}`, true);
+      }
+    }
   };
 
   boot();

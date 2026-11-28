@@ -1,14 +1,13 @@
-# Local dashboard
+# EdgeGrip web console
 
-The dashboard is a single FastAPI page with plain HTML, CSS and JavaScript. It
-reads the existing run artifacts and never requires a CDN, build step or cloud
-service. Charts are drawn with canvas.
+The console is one FastAPI page with plain HTML, CSS and JavaScript, served
+from `python -m ui`. It needs no CDN, build step, Docker, cloud account or
+hardware in demo mode. Charts are drawn with canvas.
 
-![Demo dashboard](screenshots/dashboard-demo.png)
-
-That image is a real headless-Chrome screenshot of `python -m ui --demo`.
-Every value is synthetic and the banner is part of the page. It is not a
-measurement and was not produced by a live run.
+**Status: milestones 1–2 are built** — app shell, Home, Providers, Models and
+Decisions. Decision tree, Savings, Routing, Runs and faults, and Evidence are
+visible in the navigation but marked `soon`; they are placeholders, not working
+features. Milestones 3–4 will fill them in.
 
 ## Start
 
@@ -16,177 +15,186 @@ measurement and was not produced by a live run.
 # Demo: synthetic data, no camera/broker/Docker/cloud
 python -m ui --demo --port 8080
 
-# Read the latest artifacts under logs/live and the default SQLite files
+# Read existing logs/live artifacts, SQLite files and providers.yaml
 python -m ui --port 8080
 
-# Non-loopback bind: both an explicit flag and the same token as real_server
+# View-only: every POST/PUT/DELETE is refused
+python -m ui --read-only --port 8080
+
+# Non-loopback bind: flag + token + accepted Host name
 export API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-python -m ui --host 0.0.0.0 --allow-remote --port 8080
+python -m ui --host 0.0.0.0 --allow-remote \
+  --allowed-host edge-console.local --port 8080
 ```
 
-The default bind is `127.0.0.1:8080`. A non-loopback bind is refused unless
-`--allow-remote` is present **and** `API_TOKEN` is set. The token is checked
-against the `X-API-Token` header on `/api/*` and `/stream/*`, with the same
-mechanism as `real_server`. The page prompts for it and keeps it in
-`sessionStorage`; it is never rendered into the page, a URL or a log, and
-`/stream/frame` is fetched with a header rather than a query parameter.
-
-`GET /healthz` is public and reports only status, demo mode and whether auth is
-required. Static assets and `/` are public; they reveal no run data.
+The default bind is `127.0.0.1:8080`. A non-loopback bind is refused without
+`--allow-remote` **and** `API_TOKEN`. `--allowed-host` is required when the bind
+is a wildcard, because the console validates the Host header (DNS rebinding).
+The token is checked against `X-API-Token` on `/api/*` and `/stream/*` and is
+never rendered or logged. Static assets and `/` are public but reveal no run
+data.
 
 ## Layout
 
-- Header: environment label, run status, connection timestamp.
-- Live view: latest JPEG at about 1 fps with prediction/score overlay.
-- Providers: health, EWMA latency, circuit state and last failover.
-- Latency: canvas chart with p50/p95/p99 reference lines and a text summary.
-- Counts: sent, acked, applied, safe default, outbox depth, unconfirmed and
-  discarded-by-reason.
-- Provider registry: add, edit, remove, test connection, refresh credentials,
-  health, auth status and local/cloud tags. Secret values are never displayed;
-  only the environment variable name and its configured/missing state are shown.
-- Event log: failover, retry, discard, NACK and provider errors.
-- Controls: validated run start/stop, local mock faults and a software stop.
+- One left navigation: Home, Providers, Models, Decisions, Decision tree,
+  Savings, Routing, Runs and faults, Evidence.
+- One task per screen. Every screen shows `environment: …` and, in demo,
+  a `SYNTHETIC` badge plus the fixed banner
+  `SIMULATED DATA - NOT A MEASUREMENT`.
+- Status is always icon + text + colour (● healthy, ▲ degraded, ■ failed,
+  ? unknown), never colour alone.
+- Keyboard: skip link, native `<dialog>` for confirmations and the detail
+  drawer, focus-visible outlines, table rows focusable with Enter/Space, and
+  `1`/`2`/`3` label the selected decision.
+- Terms such as EWMA, circuit, pinned version, hash verification and outbox
+  depth have plain-language tooltips.
 
-Provider health uses a glyph, a written label and a border style (solid,
-dashed, double, dotted) as well as color. The demo banner is sticky and repeated
-in the simulated frame overlay.
+Every number names its source:
+
+| Value | Source |
+|---|---|
+| broker | TCP connect to `MQTT_BROKER_HOST:MQTT_BROKER_PORT` |
+| providers / counts | run artifacts under `logs/live/<run>/` |
+| latency p50/p95/p99 | that run's `latency.csv` |
+| model pins/hashes | `models/manifest.json` (or `MODEL_REGISTRY_PATH`) and its artifact files |
+| decisions | the `decision_log` SQLite file, opened read-only |
+| checklist | the same live values above; it reuses the API responses |
+
+If a source is missing, the response is `insufficient_data: true` with a
+`reason` and a `next_step`. The UI prints “insufficient data” and the next step,
+never `0` or a guessed value. An empty but valid decision log says “No decisions
+recorded yet” rather than inventing a progress percentage.
+
+## Screens (milestones 1–2)
+
+**Home.** A five-item checklist driven by real checks: broker reachable, at
+least one healthy provider, model version pinned, test run done, results
+recorded. Each item has a link or a one-click action (in demo, a 10-second
+smoke run). Below it: broker state, outbox depth, counts, latency
+p50/p95/p99 and a canvas chart, the provider cards, the latest frame and the
+temporary live controls.
+
+**Providers.** Table of health, EWMA latency, circuit state, auth status
+(configured/missing environment variable), local/cloud tag and model version.
+Add/edit uses a two-step wizard (basics, then auth/behaviour) and only accepts
+an environment variable **name** as the secret. Test connection calls the
+existing adapter. Remove asks for confirmation. The API requires
+`?confirm=true` too.
+
+**Models.** Registry grouped by model, with the pinned version, available
+versions, SHA-256 verification of the artifact (`verified`, `mismatch`,
+`artifact missing`, `not checked`) and provider version matches. Rollback opens
+a confirmation dialog listing target versions and moves the pin through
+`ModelRegistry.rollback()` + `save()`.
+
+**Decisions.** Search by task id/action/explanation, filter by decider, outcome,
+action and time range. The table shows time, task, decider, action, confidence,
+outcome, tokens and cost. The provider column says `not recorded` because the
+Phase 8 `decision_log` has no provider column; that filter is deliberately
+absent rather than faked. Selecting a row opens a drawer with features,
+explanation, gate result, tree/leaf, tokens, cost and audit flags. The progress
+bar counts labelled (`success`/`fail`) against total, and `1`/`2`/`3` or the
+drawer buttons label the task through `DecisionLog.set_outcome()`.
 
 ## Demo mode
 
 `--demo` builds deterministic state in memory: three providers (healthy,
-degraded, failed), synthetic latency points, events, actuation rows and a
-painted camera frame. Run start/stop and mock faults update the demo state but
-never spawn `live_run.py` or contact a provider.
+degraded, failed), synthetic latency/events/actuation, a painted frame, two
+models with pins and version matches, and 36 synthetic decisions. Demo provider
+writes stay in memory and never touch the real `providers.yaml`.
 
-Every `/api/state` response in demo mode contains:
+Every demo response carries:
 
 ```json
 {
   "demo": true,
-  "environment": "demo",
+  "synthetic": true,
   "banner": "SIMULATED DATA - NOT A MEASUREMENT"
 }
 ```
 
-The server also inserts that banner into the HTML, so it is visible even if the
-JavaScript poll has not run.
+The server inserts the banner into the HTML as well, so it is visible before the
+first JavaScript request completes. The banner is not an image annotation, and
+demo numbers are not measurements.
 
-## Read-only live data
+## Security
 
-`LiveSource` reads the newest directory under `logs/live/` and the existing
-SQLite files with `mode=ro` URIs:
+State-changing endpoints are protected even on localhost:
 
-| Data | Source |
-|---|---|
-| outbox depth and sent/acked | `outbox.db` (`outbox` states) |
-| applied, safe default, discard reasons | `conflict.db` (`applied_ids`, `results`, `discarded`) |
-| NACK/unconfirmed counts and rows | `conflict.db` (`actuation_log`) |
-| latency points and per-provider EWMA | `latency.csv` |
-| failover, retry, discard, NACK events | telemetry JSONL + the databases/CSV |
-| broker status | TCP connect to `MQTT_BROKER_HOST:MQTT_BROKER_PORT` |
-| frame | webcam if available; otherwise a labelled unavailable placeholder |
-
-If a file is missing, the API returns zero or `unknown`; it does not invent a
-value. During a live run the child process may hold the webcam; the dashboard
-then shows a clearly labelled "camera unavailable or busy" frame rather than a
-fake image. For an externally started run, enable provider telemetry by setting
-`ROUTER_TELEMETRY_PATH` before `live_run.py`:
-
-```bash
-export ROUTER_TELEMETRY_PATH=logs/ui/router_telemetry.jsonl
-python live_run.py --endpoints http://127.0.0.1:8001/predict
-```
-
-The writer is non-blocking: a bounded queue and daemon thread drop telemetry if
-the disk cannot keep up. With the variable unset, Phase 3 behavior is unchanged.
-Runs launched from the dashboard set this variable and truncate the file at
-start. Circuit state is `unknown` when no telemetry exists.
-
-The live frame score comes from the opt-in telemetry's last successful
-provider result when one is available. Without telemetry it is `n/a`; the frame
-never displays a fabricated score.
+- **Host validation** on every request. Only loopback names, `testserver` (for
+  the in-process tests) and `--allowed-host` values are accepted; anything else
+  gets HTTP 400.
+- **Origin validation** for unsafe methods: a present `Origin` must be http(s)
+  and resolve to an allowed host.
+- **CSRF token** from `GET /api/session`, sent as `X-CSRF-Token`. The CLI runs
+  with `csrf_mode="always"`; `create_app()` defaults to enforcing it for
+  requests that carry a browser `Origin`/`Sec-Fetch-*` header, which keeps
+  non-browser local scripts (and the older Phase 7 tests) working. A request
+  with no browser headers cannot be CSRF-ed, so this is the effective browser
+  boundary.
+- **Read-only mode** (`--read-only`) refuses every unsafe method before the
+  handler runs.
+- **Confirmation** is required in the UI for switching the tree to live
+  (milestone 3), rolling back a model, deleting a provider and enabling a mock
+  fault. Rollback and mock faults require `confirm` on every client. A browser
+  (a request carrying `Origin`/`Sec-Fetch-*`) must also send `confirm=true` to
+  delete a provider; older scripts that send no browser headers keep working
+  and are audited.
+- **Audit log**: every write attempt, including refused ones, is appended to
+  `logs/ui/ui_audit.jsonl` as `{ts, action, target, result}`. No request body is
+  written, so a secret cannot leak into it.
+- **Validation errors** return only `loc`, `msg` and `type`; Pydantic's default
+  echoed input is removed so a pasted secret is not reflected.
+- **Secrets** are never returned: provider payloads contain `secret_env` (a
+  name) and `configured` (a boolean). A pasted value is rejected. No secret is
+  written to a response, error, log line or audit entry.
+- **No shell commands.** Run parameters are typed and range-checked; the child
+  is started with a fixed argument vector and `shell=False`.
 
 ## API
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/state` | providers, broker, counts, environment, run status, banner |
-| GET | `/api/latency` | recent points plus p50/p95/p99/min/max |
-| GET | `/api/events?limit=100` | failover, retry, discard and NACK events |
-| GET | `/api/actuation?limit=50` | recent `actuation_log` rows |
+| GET | `/api/session` | demo/environment/read-only flags, CSRF token |
+| GET | `/api/home` | checklist + live status with sources |
+| GET | `/api/models` | pins, versions, hash status, provider matches |
+| POST | `/api/models/{id}/rollback` | confirmed pin rollback |
+| GET | `/api/decisions` | filters, rows, labelled progress |
+| POST | `/api/decisions/{task_id}/outcome` | label `success`/`fail`/`unknown` |
+| GET | `/api/providers` | sanitized registry + auth status |
+| POST/PUT/DELETE | `/api/providers[/{id}]` | add/edit/remove (a browser must confirm deletion) |
+| POST | `/api/providers/{id}/test` | test connection and auth |
+| GET | `/api/providers/{id}/health` | run and cache a health check |
+| POST | `/api/providers/{id}/refresh` | refresh managed credentials |
+| GET | `/api/state`, `/api/latency`, `/api/events`, `/api/actuation` | Phase 7/8 read-only data |
 | GET | `/stream/frame` | one JPEG at low fps, with overlay |
-| POST | `/api/run/start` | spawn `live_run.py` with validated parameters |
-| POST | `/api/run/stop` | stop that separate process |
+| POST | `/api/run/start`, `/api/run/stop` | validated live-run control |
 | POST | `/api/mock/{provider}/{fail\|slow\|reset}` | local mock control, confirmation required |
-| GET | `/api/providers` | sanitized provider registry, auth status and cached health |
-| POST | `/api/providers` | add a provider (validated like `providers.yaml`) |
-| GET | `/api/providers/{id}` | one sanitized provider |
-| PUT | `/api/providers/{id}` | edit a provider; the id cannot change |
-| DELETE | `/api/providers/{id}` | remove a provider; the environment secret is untouched |
-| POST | `/api/providers/{id}/test` | test connection and auth against the provider |
-| GET | `/api/providers/{id}/health` | run the health check and cache the result |
-| POST | `/api/providers/{id}/refresh` | refresh `bearer`/managed-identity credentials |
-| POST | `/api/stop` | software actuator stop, explicitly not an emergency stop |
-
-### Run start body
-
-```json
-{
-  "source": "camera",
-  "fps": 2,
-  "deadline_ms": 8000,
-  "duration": 60,
-  "camera": 0,
-  "endpoints": ["http://127.0.0.1:8001/predict"]
-}
-```
-
-Unknown keys are rejected. Ranges: `fps` 0.1–30, `deadline_ms` 100–60000,
-`duration` 1–3600, camera 0–16, at most 8 endpoints. Each endpoint must be an
-HTTP(S) URL whose path ends in `/predict`; whitespace is rejected. Outside demo
-mode at least one endpoint is required. The server builds an argument vector
-with `shell=False`; it never accepts an arbitrary command.
-
-One run at a time. In live mode `POST /api/run/stop` terminates the child
-process; it is not a graceful in-flight drain. The child's stdout/stderr goes to
-`logs/ui/run_<id>.log`.
-
-### Provider management
-
-The registry screen and API write only sanitized fields to `providers.yaml`.
-The `auth.secret_env` value is an environment variable **name**; an inline
-secret is rejected with HTTP 400. Responses contain the name and a `configured`
-boolean, never the value. The file is written atomically. There is no
-multi-writer lock, so run one management UI per registry. See
-[PROVIDERS.md](PROVIDERS.md) and [SECURITY.md](SECURITY.md).
-
-### Mock faults
-
-Only providers configured at startup are accepted:
-
-```bash
-python -m ui --demo --mock-provider mock-a=http://127.0.0.1:8002
-```
-
-The URL must be loopback. `/slow` accepts `{"confirm": true, "ms": 1500}`.
-Missing confirmation returns 400; a provider not in the local registry returns
-403. This endpoint is a demo/test aid, not a production control plane.
-
-### Software stop
-
-`POST /api/stop` returns `not_an_emergency_stop: true`. In demo mode it only
-changes demo state. In live mode it sends `stop` through `SerialActuator` only
-when `ACTUATION_SERIAL_PORT` is configured; otherwise it reports that no command
-was sent. It does not cut servo power and must not replace a physical e-stop.
+| POST | `/api/stop` | software actuator stop, **not an emergency stop** |
 
 ## Tests
 
 ```bash
-python -m pytest tests/test_ui_dashboard.py tests/test_ui_live_source.py -q
+python -m pytest tests/phase9 -q
 # 13 passed, 1 skipped
 ```
 
-The skipped test is the optional Playwright screenshot. The rest need no
-browser. A live camera, a real `live_run.py` child and real hardware were not
-verified in this workspace.
+The phase 9 tests start Uvicorn in-process on a loopback port and use
+`urllib`, so they need no browser. They cover the API contracts, the checklist,
+provider CRUD and audit, CSRF/Origin/Host rejection, read-only mode, model
+rollback, decision filters and labelling, missing-data states, demo banners and
+secret hygiene.
+
+## What was not verified
+
+- A real browser session: Playwright is not installed, so both screenshot tests
+  skip. The HTML/JS was exercised only through its APIs and the demo page.
+- A live camera feed, real providers, a Docker broker or a real run from this
+  console. The tests use demo data and temporary fixtures.
+- Milestones 3–4: tree mode, audit rate/drift/retrain, savings, routing/replay,
+  run history/fault drills and the evidence page. The navigation marks them
+  `soon`; they are not implemented yet.
+- Per-provider model versions on live data: `providers.yaml` does not carry a
+  model version, so the live screen reports `version not recorded`.
+- That the software stop cuts servo power. It is a software stop and remains
+  explicitly **not an emergency stop**.

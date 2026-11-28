@@ -3,207 +3,515 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EdgeGrip dashboard</title>
+  <meta name="color-scheme" content="dark">
+  <!--CSRF_META-->
+  <title>EdgeGrip console</title>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body data-demo="<!--DEMO_STATE-->">
-  <a class="skip-link" href="#main">Skip to dashboard content</a>
+  <a class="skip-link" href="#main">Skip to console content</a>
   <!--DEMO_BANNER-->
 
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">EG</span>
       <div>
-        <h1>EdgeGrip</h1>
-        <p class="subtitle">Edge/cloud inference control room</p>
+        <h1>EdgeGrip console</h1>
+        <p class="subtitle">One place for providers, models, decisions and runs</p>
       </div>
     </div>
     <div class="topbar-status">
       <span id="env-pill" class="pill" role="status">environment: …</span>
       <span id="run-pill" class="pill" role="status">run: idle</span>
+      <span id="readonly-pill" class="pill warn" hidden>read-only: writes disabled</span>
       <button id="auth-button" class="button ghost" type="button" hidden>Unlock token</button>
       <span id="connection" class="connection" role="status">connecting…</span>
     </div>
   </header>
 
-  <main id="main" class="dashboard" tabindex="-1">
-    <section class="panel live-panel" aria-labelledby="live-title">
-      <div class="panel-head">
-        <h2 id="live-title">Live view</h2>
-        <span id="frame-status" class="muted">polling frame…</span>
-      </div>
-      <div class="frame-wrap">
-        <img id="live-frame" alt="Latest camera frame with the prediction and score overlay">
-      </div>
-      <p id="prediction-line" class="prediction" role="status">No prediction yet.</p>
-    </section>
+  <div class="shell">
+    <nav class="sidebar" aria-label="Console sections">
+      <h2 class="nav-title">Screens</h2>
+      <ul id="nav-list" class="nav-list">
+        <li><a class="nav-link" href="#/home" data-route="home"><span aria-hidden="true">⌂</span> Home</a></li>
+        <li><a class="nav-link" href="#/providers" data-route="providers"><span aria-hidden="true">☁</span> Providers</a></li>
+        <li><a class="nav-link" href="#/models" data-route="models"><span aria-hidden="true">▣</span> Models</a></li>
+        <li><a class="nav-link" href="#/decisions" data-route="decisions"><span aria-hidden="true">≡</span> Decisions</a></li>
+        <li><a class="nav-link" href="#/tree" data-route="tree"><span aria-hidden="true">⑂</span> Decision tree <span class="soon">soon</span></a></li>
+        <li><a class="nav-link" href="#/savings" data-route="savings"><span aria-hidden="true">％</span> Savings <span class="soon">soon</span></a></li>
+        <li><a class="nav-link" href="#/routing" data-route="routing"><span aria-hidden="true">⇄</span> Routing <span class="soon">soon</span></a></li>
+        <li><a class="nav-link" href="#/runs" data-route="runs"><span aria-hidden="true">▶</span> Runs and faults <span class="soon">soon</span></a></li>
+        <li><a class="nav-link" href="#/evidence" data-route="evidence"><span aria-hidden="true">✓</span> Evidence <span class="soon">soon</span></a></li>
+      </ul>
+      <p class="nav-help">Every screen shows its environment. Demo data carries a SYNTHETIC badge and is never a measurement.</p>
+    </nav>
 
-    <section class="panel providers-panel" aria-labelledby="providers-title">
-      <div class="panel-head">
-        <h2 id="providers-title">Providers</h2>
-        <span class="muted">health · EWMA · circuit</span>
-      </div>
-      <div id="providers" class="providers"></div>
-    </section>
+    <main id="main" class="content" tabindex="-1">
+      <p id="screen-status" class="sr-only" role="status" aria-live="polite"></p>
 
-    <section class="panel provider-admin-panel" aria-labelledby="provider-admin-title">
-      <div class="panel-head">
-        <h2 id="provider-admin-title">Provider registry</h2>
-        <span class="muted">env-var references only · no secrets displayed</span>
-      </div>
-      <p class="muted">Add, edit, remove and test providers. The secret column is the
-        <em>name</em> of an environment variable; a value pasted here is rejected.</p>
-
-      <form id="provider-form" class="provider-form">
-        <label>ID
-          <input id="provider-id" name="id" type="text" required pattern="[A-Za-z0-9_.-]+" placeholder="office-edge">
-        </label>
-        <label>Type
-          <select id="provider-type" name="type">
-            <option value="edgegrip_http">edgegrip_http</option>
-            <option value="sagemaker">sagemaker</option>
-            <option value="azureml">azureml</option>
-            <option value="vertex">vertex</option>
-          </select>
-        </label>
-        <label class="wide">URL (must end in /predict or be the provider invoke URL)
-          <input id="provider-url" name="url" type="url" required placeholder="http://100.64.0.5:8001/predict">
-        </label>
-        <label>Auth type
-          <select id="provider-auth-type" name="auth_type">
-            <option value="static_token">static_token</option>
-            <option value="bearer">bearer</option>
-            <option value="sigv4">sigv4</option>
-            <option value="azure_key">azure_key</option>
-            <option value="azure_entra">azure_entra</option>
-            <option value="google_service_account">google_service_account</option>
-          </select>
-        </label>
-        <label>Secret env NAME
-          <input id="provider-secret-env" name="secret_env" type="text" pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="EDGEGRIP_EDGE_TOKEN">
-        </label>
-        <label>Tags
-          <select id="provider-tags" name="tags">
-            <option value="local">local</option>
-            <option value="cloud">cloud</option>
-          </select>
-        </label>
-        <label>Priority
-          <input id="provider-priority" name="priority" type="number" min="0" step="1" value="100">
-        </label>
-        <label>Region
-          <input id="provider-region" name="region" type="text" placeholder="us-east-1 / eastus / office">
-        </label>
-        <label>Cost weight
-          <input id="provider-cost" name="cost_weight" type="number" min="0.01" step="0.01" value="1">
-        </label>
-        <label class="checkbox">
-          <input id="provider-local-only-ok" name="local_only_ok" type="checkbox" checked>
-          Accepts local_only tasks
-        </label>
-        <label class="wide">Health URL (optional)
-          <input id="provider-health-url" name="health_url" type="url" placeholder="http://100.64.0.5:8001/health">
-        </label>
-        <div class="button-row wide">
-          <button id="provider-save" class="button primary" type="submit">Add provider</button>
-          <button id="provider-remove" class="button" type="button">Remove selected</button>
-          <button id="provider-test" class="button" type="button">Test connection</button>
-          <button id="provider-refresh" class="button" type="button">Refresh credentials</button>
-          <button id="provider-clear" class="button ghost" type="button">Clear form</button>
+      <!-- ============================================================ HOME -->
+      <section id="screen-home" class="screen" data-screen="home" hidden>
+        <div class="screen-head">
+          <div>
+            <h2>Home</h2>
+            <p class="screen-sub">Getting started and the current live state.</p>
+          </div>
+          <div class="screen-badges">
+            <span class="badge env-badge" data-env>environment: …</span>
+            <span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span>
+          </div>
         </div>
-      </form>
-      <p id="provider-message" class="control-message" role="status" aria-live="polite"></p>
-      <div id="provider-registry" class="provider-registry"></div>
-    </section>
 
-    <section class="panel chart-panel" aria-labelledby="latency-title">
-      <div class="panel-head">
-        <h2 id="latency-title">Latency</h2>
-        <span class="muted">recent points, ms</span>
-      </div>
-      <div class="chart-wrap">
-        <canvas id="latency-chart" role="img" aria-label="Latency over time with p50, p95 and p99 reference lines"></canvas>
-      </div>
-      <p id="latency-summary" class="metric-row" aria-live="polite">No latency points.</p>
-    </section>
+        <section class="panel" aria-labelledby="checklist-title">
+          <div class="panel-head">
+            <h3 id="checklist-title">Getting started</h3>
+            <span id="checklist-progress" class="muted">checking…</span>
+          </div>
+          <ol id="checklist" class="checklist"></ol>
+          <p id="checklist-summary" class="muted" role="status"></p>
+        </section>
 
-    <section class="panel counts-panel" aria-labelledby="counts-title">
-      <div class="panel-head">
-        <h2 id="counts-title">Counts</h2>
-        <span class="muted">run artifacts</span>
-      </div>
-      <div id="counts" class="count-grid"></div>
-    </section>
+        <div class="grid-2">
+          <section class="panel" aria-labelledby="status-title">
+            <div class="panel-head">
+              <h3 id="status-title">Live status</h3>
+              <span class="muted">source: /api/home</span>
+            </div>
+            <div class="status-strip">
+              <div class="status-block">
+                <span class="status-label">Broker</span>
+                <span id="broker-state" class="state state-unknown">? unknown</span>
+                <span id="broker-source" class="muted">TCP check</span>
+              </div>
+              <div class="status-block">
+                <span class="status-label"><span class="term" title="Messages written to the durable outbox but not yet acknowledged. A larger number means work is waiting or retrying.">Outbox depth</span></span>
+                <strong id="outbox-depth" class="big-number">insufficient data</strong>
+              </div>
+              <div class="status-block">
+                <span class="status-label"><span class="term" title="Round-trip time from sending a task to receiving the provider result, in milliseconds.">Latency p50 / p95 / p99</span></span>
+                <strong id="latency-summary" class="big-number">insufficient data</strong>
+                <span id="latency-source" class="muted">no latency artifact</span>
+              </div>
+            </div>
+            <div id="counts" class="count-grid"></div>
+          </section>
 
-    <section class="panel events-panel" aria-labelledby="events-title">
-      <div class="panel-head">
-        <h2 id="events-title">Event log</h2>
-        <span class="muted">newest first</span>
-      </div>
-      <div id="events" class="events" role="log" aria-live="polite" aria-relevant="additions"></div>
-    </section>
-
-    <section class="panel controls-panel" aria-labelledby="controls-title">
-      <div class="panel-head">
-        <h2 id="controls-title">Controls</h2>
-        <span class="muted">validated parameters only</span>
-      </div>
-
-      <form id="run-form" class="run-form">
-        <label>Source
-          <select id="run-source" name="source">
-            <option value="camera">camera</option>
-            <option value="images">images (smoke test)</option>
-          </select>
-        </label>
-        <label>FPS
-          <input id="run-fps" name="fps" type="number" min="0.1" max="30" step="0.1" value="2">
-        </label>
-        <label>Deadline (ms)
-          <input id="run-deadline" name="deadline_ms" type="number" min="100" max="60000" step="100" value="8000">
-        </label>
-        <label>Duration (s)
-          <input id="run-duration" name="duration" type="number" min="1" max="3600" step="1" value="60">
-        </label>
-        <label>Camera index
-          <input id="run-camera" name="camera" type="number" min="0" max="16" step="1" value="0">
-        </label>
-        <label class="wide">Provider endpoints (one per line, must end in /predict)
-          <textarea id="run-endpoints" name="endpoints" rows="2" placeholder="http://127.0.0.1:8001/predict"></textarea>
-        </label>
-        <div class="button-row wide">
-          <button id="run-start" class="button primary" type="submit">Start run</button>
-          <button id="run-stop" class="button" type="button">Stop run</button>
+          <section class="panel" aria-labelledby="providers-title">
+            <div class="panel-head">
+              <h3 id="providers-title">Providers</h3>
+              <a class="muted" href="#/providers">Manage providers</a>
+            </div>
+            <div id="providers" class="providers"></div>
+            <p class="source-line">source: /api/state · run artifacts and router telemetry</p>
+          </section>
         </div>
-      </form>
 
-      <div class="control-block">
-        <h3>Local mock faults</h3>
-        <div class="mock-controls">
-          <label>Mock provider
-            <select id="mock-provider"></select>
-          </label>
-          <button id="mock-fail" class="button" type="button">Force fail</button>
-          <button id="mock-slow" class="button" type="button">Force slow</button>
-          <button id="mock-reset" class="button" type="button">Reset</button>
+        <div class="grid-2">
+          <section class="panel" aria-labelledby="latency-title">
+            <div class="panel-head">
+              <h3 id="latency-title">Latency over time</h3>
+              <span class="muted">canvas, no external chart library</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="latency-chart" role="img" aria-label="Latency over time with p50, p95 and p99 reference lines"></canvas>
+            </div>
+            <p class="source-line">source: /api/latency · newest run latency.csv</p>
+          </section>
+
+          <section class="panel" aria-labelledby="live-title">
+            <div class="panel-head">
+              <h3 id="live-title">Latest frame</h3>
+              <span id="frame-status" class="muted">waiting…</span>
+            </div>
+            <div class="frame-wrap">
+              <img id="live-frame" alt="Latest camera frame with the prediction and score overlay">
+            </div>
+            <p id="prediction-line" class="prediction" role="status">No prediction yet.</p>
+            <p class="source-line">source: /stream/frame · camera or a labelled unavailable placeholder</p>
+          </section>
         </div>
-        <p class="muted">Only loopback mock providers configured at startup are accepted.</p>
-      </div>
 
-      <div class="control-block danger-block">
-        <h3>Actuator</h3>
-        <button id="actuator-stop" class="button danger" type="button">Software stop</button>
-        <p class="muted">This is a software stop, <strong>not an emergency stop</strong>. It does not replace a physical e-stop that cuts servo power.</p>
-      </div>
+        <section class="panel" aria-labelledby="ops-title">
+          <div class="panel-head">
+            <h3 id="ops-title">Temporary live controls</h3>
+            <span class="muted">moves to Runs and faults in milestone 4</span>
+          </div>
+          <form id="run-form" class="run-form">
+            <label>Source
+              <select id="run-source" name="source">
+                <option value="camera">camera</option>
+                <option value="images">images (smoke test)</option>
+              </select>
+            </label>
+            <label>FPS
+              <input id="run-fps" name="fps" type="number" min="0.1" max="30" step="0.1" value="2">
+            </label>
+            <label>Deadline (ms)
+              <input id="run-deadline" name="deadline_ms" type="number" min="100" max="60000" step="100" value="8000">
+            </label>
+            <label>Duration (s)
+              <input id="run-duration" name="duration" type="number" min="1" max="3600" step="1" value="60">
+            </label>
+            <label>Camera index
+              <input id="run-camera" name="camera" type="number" min="0" max="16" step="1" value="0">
+            </label>
+            <label class="wide">Provider endpoints (one per line, must end in /predict)
+              <textarea id="run-endpoints" name="endpoints" rows="2" placeholder="http://127.0.0.1:8001/predict"></textarea>
+            </label>
+            <div class="button-row wide">
+              <button id="run-start" class="button primary" type="submit">Start run</button>
+              <button id="run-stop" class="button" type="button">Stop run</button>
+            </div>
+          </form>
+          <div class="control-block">
+            <h4>Local mock faults</h4>
+            <div class="mock-controls">
+              <label>Mock provider
+                <select id="mock-provider"></select>
+              </label>
+              <button id="mock-fail" class="button" type="button">Force fail</button>
+              <button id="mock-slow" class="button" type="button">Force slow</button>
+              <button id="mock-reset" class="button" type="button">Reset</button>
+            </div>
+            <p class="muted">Only loopback mock providers configured at startup are accepted. Every mock fault asks for confirmation.</p>
+          </div>
+          <div class="control-block danger-block">
+            <h4>Actuator</h4>
+            <button id="actuator-stop" class="button danger" type="button">Software stop</button>
+            <p class="muted">This is a software stop, <strong>not an emergency stop</strong>. It does not replace a physical e-stop that cuts servo power.</p>
+          </div>
+          <p id="control-message" class="control-message" role="status" aria-live="polite"></p>
+        </section>
+      </section>
 
-      <p id="control-message" class="control-message" role="status" aria-live="polite"></p>
-    </section>
-  </main>
+      <!-- ======================================================= PROVIDERS -->
+      <section id="screen-providers" class="screen" data-screen="providers" hidden>
+        <div class="screen-head">
+          <div>
+            <h2>Providers</h2>
+            <p class="screen-sub">Registry, health, circuit state and credential references.</p>
+          </div>
+          <div class="screen-badges">
+            <span class="badge env-badge" data-env>environment: …</span>
+            <span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span>
+          </div>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h3>Provider registry</h3>
+            <button id="provider-add" class="button primary" type="button">Add provider</button>
+          </div>
+          <p id="provider-message" class="control-message" role="status" aria-live="polite"></p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption class="sr-only">Configured providers with observed health and authentication state</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Provider</th>
+                  <th scope="col"><span class="term" title="Health from the last connection test or router telemetry. Icon, text and colour are always shown together.">Health</span></th>
+                  <th scope="col"><span class="term" title="Exponentially weighted moving average of recent latency: newer measurements count more.">Latency (EWMA)</span></th>
+                  <th scope="col"><span class="term" title="Closed sends traffic; open stops calls after failures; half-open allows one trial request.">Circuit</span></th>
+                  <th scope="col"><span class="term" title="Whether the environment variable named in the registry is set. Secret values are never read out by this page.">Auth</span></th>
+                  <th scope="col">Tag</th>
+                  <th scope="col">Model version</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="provider-rows"></tbody>
+            </table>
+          </div>
+          <p id="provider-empty" class="empty-state" hidden>No providers configured. Add one to start routing.</p>
+          <p class="source-line">source: /api/providers (providers.yaml) merged with /api/state (run artifacts)</p>
+        </section>
+
+        <dialog id="provider-dialog" aria-labelledby="provider-dialog-title">
+          <form id="provider-form" method="dialog">
+            <h2 id="provider-dialog-title">Add provider</h2>
+            <p class="muted">Secrets are environment variable <strong>names</strong>. A pasted value is rejected and never stored, shown or logged.</p>
+            <div class="wizard-step" data-step="1">
+              <label>Provider ID
+                <input id="provider-id" name="id" type="text" required pattern="[A-Za-z0-9_.-]+" placeholder="office-edge">
+              </label>
+              <label>Type
+                <select id="provider-type" name="type">
+                  <option value="edgegrip_http">edgegrip_http</option>
+                  <option value="sagemaker">sagemaker</option>
+                  <option value="azureml">azureml</option>
+                  <option value="vertex">vertex</option>
+                </select>
+              </label>
+              <label>URL (must end in /predict or be the provider invoke URL)
+                <input id="provider-url" name="url" type="url" required placeholder="http://100.64.0.5:8001/predict">
+              </label>
+              <label>Tag
+                <select id="provider-tags" name="tags">
+                  <option value="local">local</option>
+                  <option value="cloud">cloud</option>
+                </select>
+              </label>
+            </div>
+            <div class="wizard-step" data-step="2" hidden>
+              <label>Auth type
+                <select id="provider-auth-type" name="auth_type">
+                  <option value="static_token">static_token</option>
+                  <option value="bearer">bearer</option>
+                  <option value="sigv4">sigv4</option>
+                  <option value="azure_key">azure_key</option>
+                  <option value="azure_entra">azure_entra</option>
+                  <option value="google_service_account">google_service_account</option>
+                </select>
+              </label>
+              <label>Secret env NAME
+                <input id="provider-secret-env" name="secret_env" type="text" pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="EDGEGRIP_EDGE_TOKEN">
+              </label>
+              <label>Priority
+                <input id="provider-priority" name="priority" type="number" min="0" step="1" value="100">
+              </label>
+              <label>Region
+                <input id="provider-region" name="region" type="text" placeholder="us-east-1 / eastus / office">
+              </label>
+              <label>Cost weight
+                <input id="provider-cost" name="cost_weight" type="number" min="0.01" step="0.01" value="1">
+              </label>
+              <label class="checkbox">
+                <input id="provider-local-only-ok" name="local_only_ok" type="checkbox" checked>
+                Accepts <span class="term" title="A task that must not leave the local network. Cloud-tagged providers never receive these tasks.">local_only</span> tasks
+              </label>
+              <label class="wide">Health URL (optional)
+                <input id="provider-health-url" name="health_url" type="url" placeholder="http://100.64.0.5:8001/health">
+              </label>
+            </div>
+            <p id="provider-dialog-message" class="control-message" role="status" aria-live="polite"></p>
+            <div class="button-row">
+              <button id="provider-back" class="button" type="button" hidden>Back</button>
+              <button id="provider-next" class="button" type="button">Next</button>
+              <button id="provider-save" class="button primary" type="submit">Add provider</button>
+              <button id="provider-test" class="button" type="button">Test connection</button>
+              <button id="provider-refresh" class="button" type="button">Refresh credentials</button>
+              <button id="provider-cancel" class="button ghost" type="button">Cancel</button>
+            </div>
+          </form>
+        </dialog>
+
+        <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+          <form method="dialog">
+            <h2 id="confirm-title">Confirm action</h2>
+            <p id="confirm-text"></p>
+            <div class="button-row">
+              <button id="confirm-yes" class="button danger" value="yes" type="submit">Confirm</button>
+              <button id="confirm-no" class="button" value="no" type="submit">Cancel</button>
+            </div>
+          </form>
+        </dialog>
+      </section>
+
+      <!-- ========================================================== MODELS -->
+      <section id="screen-models" class="screen" data-screen="models" hidden>
+        <div class="screen-head">
+          <div>
+            <h2>Models</h2>
+            <p class="screen-sub">Pinned versions, artifact hashes and provider version matches.</p>
+          </div>
+          <div class="screen-badges">
+            <span class="badge env-badge" data-env>environment: …</span>
+            <span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span>
+          </div>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h3>Model registry</h3>
+            <span id="model-source" class="muted">source: models/manifest.json</span>
+          </div>
+          <p id="model-empty" class="empty-state" hidden></p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption class="sr-only">Model versions, pins and verification state</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Model</th>
+                  <th scope="col"><span class="term" title="The one version a server is allowed to load. Rolling back moves the pin to a previous version.">Pinned version</span></th>
+                  <th scope="col">Available versions</th>
+                  <th scope="col"><span class="term" title="SHA-256 comparison between the pinned artifact and its manifest. The console only reads the file; mismatch means do not serve it.">Hash verification</span></th>
+                  <th scope="col">Provider version match</th>
+                  <th scope="col">Rollback</th>
+                </tr>
+              </thead>
+              <tbody id="model-rows"></tbody>
+            </table>
+          </div>
+          <p class="source-line" id="model-source-line">source: /api/models</p>
+        </section>
+
+        <dialog id="rollback-dialog" aria-labelledby="rollback-title">
+          <form id="rollback-form" method="dialog">
+            <h2 id="rollback-title">Roll back model</h2>
+            <p id="rollback-text"></p>
+            <label>Target version
+              <select id="rollback-version"></select>
+            </label>
+            <p class="muted">Rollback changes the pinned version in the manifest after confirmation and is recorded in the UI audit log.</p>
+            <div class="button-row">
+              <button id="rollback-confirm" class="button danger" type="submit">Roll back</button>
+              <button id="rollback-cancel" class="button" type="button">Cancel</button>
+            </div>
+          </form>
+        </dialog>
+      </section>
+
+      <!-- ======================================================= DECISIONS -->
+      <section id="screen-decisions" class="screen" data-screen="decisions" hidden>
+        <div class="screen-head">
+          <div>
+            <h2>Decisions</h2>
+            <p class="screen-sub">Every logged decision, with quick outcome labelling.</p>
+          </div>
+          <div class="screen-badges">
+            <span class="badge env-badge" data-env>environment: …</span>
+            <span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span>
+          </div>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h3>Decision log</h3>
+            <span id="decision-source" class="muted">source: /api/decisions</span>
+          </div>
+
+          <form id="decision-filters" class="filter-form">
+            <label>Search
+              <input id="filter-q" name="q" type="search" placeholder="task id, action or explanation" maxlength="120">
+            </label>
+            <label>Decider
+              <select id="filter-decider" name="decider">
+                <option value="">any</option>
+                <option value="rule">rule</option>
+                <option value="tree">tree</option>
+                <option value="agent">agent</option>
+              </select>
+            </label>
+            <label>Outcome
+              <select id="filter-outcome" name="outcome">
+                <option value="">any</option>
+                <option value="success">success</option>
+                <option value="fail">fail</option>
+                <option value="unknown">unknown</option>
+              </select>
+            </label>
+            <label>Action
+              <input id="filter-action" name="action" type="text" maxlength="64" placeholder="grip">
+            </label>
+            <label>Since
+              <input id="filter-since" name="since" type="datetime-local">
+            </label>
+            <label>Until
+              <input id="filter-until" name="until" type="datetime-local">
+            </label>
+            <div class="button-row wide">
+              <button id="filter-apply" class="button primary" type="submit">Apply filters</button>
+              <button id="filter-clear" class="button" type="button">Clear</button>
+            </div>
+          </form>
+
+          <div class="progress-block">
+            <div class="progress-label">
+              <span><span class="term" title="Rows already labelled success or fail. Unknown rows are still unlabelled.">Labelled outcomes</span></span>
+              <span id="label-progress-text">insufficient data</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-labelledby="label-progress-text" aria-valuemin="0" aria-valuemax="100">
+              <div id="label-progress-bar" class="progress-bar"></div>
+            </div>
+            <p class="muted">Shortcuts: select a row, then press <kbd>1</kbd> success, <kbd>2</kbd> fail, <kbd>3</kbd> unknown.</p>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table decisions-table">
+              <caption class="sr-only">Decision log rows, newest first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Time</th>
+                  <th scope="col">Task</th>
+                  <th scope="col">Decider</th>
+                  <th scope="col">Action</th>
+                  <th scope="col"><span class="term" title="The model or tree's own confidence in the chosen action. Not a guarantee of correctness.">Confidence</span></th>
+                  <th scope="col">Outcome</th>
+                  <th scope="col">Provider</th>
+                  <th scope="col">Tokens</th>
+                  <th scope="col">Cost</th>
+                </tr>
+              </thead>
+              <tbody id="decision-rows"></tbody>
+            </table>
+          </div>
+          <p id="decision-empty" class="empty-state" hidden></p>
+          <p class="source-line" id="decision-source-line">Every number above comes from the decision_log SQLite file shown above. The provider is not recorded in that table.</p>
+        </section>
+
+        <dialog id="decision-drawer" aria-labelledby="drawer-title">
+          <form method="dialog">
+            <div class="drawer-head">
+              <h2 id="drawer-title">Decision detail</h2>
+              <button id="drawer-close" class="button ghost small" type="button">Close</button>
+            </div>
+            <div id="drawer-body" class="drawer-body"></div>
+            <div class="button-row">
+              <button class="button label-button" data-label="success" type="button">1 · Success</button>
+              <button class="button label-button" data-label="fail" type="button">2 · Fail</button>
+              <button class="button label-button" data-label="unknown" type="button">3 · Unknown</button>
+            </div>
+            <p id="drawer-message" class="control-message" role="status" aria-live="polite"></p>
+          </form>
+        </dialog>
+      </section>
+
+      <!-- ==================================================== PLACEHOLDERS -->
+      <section id="screen-tree" class="screen" data-screen="tree" hidden>
+        <div class="screen-head">
+          <div><h2>Decision tree</h2><p class="screen-sub">Planned for milestone 3.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span></div>
+        </div>
+        <section class="panel"><p class="empty-state">Not built yet. This screen arrives in milestone 3 with readable rules, validation support, mode switching, audit rate, drift and retraining.</p></section>
+      </section>
+
+      <section id="screen-savings" class="screen" data-screen="savings" hidden>
+        <div class="screen-head">
+          <div><h2>Savings</h2><p class="screen-sub">Planned for milestone 3.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span></div>
+        </div>
+        <section class="panel"><p class="empty-state">Not built yet. This screen arrives in milestone 3 and will show “insufficient data” until enough audited rows exist.</p></section>
+      </section>
+
+      <section id="screen-routing" class="screen" data-screen="routing" hidden>
+        <div class="screen-head">
+          <div><h2>Routing</h2><p class="screen-sub">Planned for milestone 3.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span></div>
+        </div>
+        <section class="panel"><p class="empty-state">Not built yet. This screen arrives in milestone 3 with EWMA vs bandit, reward units, the A/B switch and the biased replay caveat.</p></section>
+      </section>
+
+      <section id="screen-runs" class="screen" data-screen="runs" hidden>
+        <div class="screen-head">
+          <div><h2>Runs and faults</h2><p class="screen-sub">Planned for milestone 4.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span></div>
+        </div>
+        <section class="panel"><p class="empty-state">Not built yet. Live controls are temporarily on Home; this screen arrives in milestone 4 with run history, environment labels and fault drills.</p></section>
+      </section>
+
+      <section id="screen-evidence" class="screen" data-screen="evidence" hidden>
+        <div class="screen-head">
+          <div><h2>Evidence</h2><p class="screen-sub">Planned for milestone 4.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span></div>
+        </div>
+        <section class="panel"><p class="empty-state">Not built yet. This screen arrives in milestone 4 and will be built from the latest test results, not hand-written claims.</p></section>
+      </section>
+    </main>
+  </div>
 
   <dialog id="auth-dialog" aria-labelledby="auth-title">
     <form method="dialog" id="auth-form">
       <h2 id="auth-title">API token required</h2>
-      <p>This dashboard is bound beyond loopback. Enter the same <code>X-API-Token</code> used by the real server. The token is kept in this tab only and is never written to the page.</p>
+      <p>This console is bound beyond loopback. Enter the same <code>X-API-Token</code> used by the real server. The token is kept in this tab only and is never written to the page.</p>
       <label>Token
         <input id="auth-token" type="password" autocomplete="off" required>
       </label>
@@ -214,6 +522,7 @@
     </form>
   </dialog>
 
+  <noscript><p class="panel">This console needs JavaScript to read its APIs. The APIs themselves remain available without it.</p></noscript>
   <script src="/static/app.js" defer></script>
 </body>
 </html>

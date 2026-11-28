@@ -24,7 +24,9 @@ verified), a SQLite decision log, a decision-tree cascade with shadow mode,
 audit sampling and drift auto-disable, and a contextual bandit with offline
 replay against the EWMA router. A local FastAPI dashboard reads the run
 artifacts, controls a live run and manages the provider registry without a
-build step or CDN. The firmware and the physical hand remain untested.
+build step or CDN. Phase 9 extends it into a single console with left-hand
+navigation, where every screen names its environment and every number names its
+source. The firmware and the physical hand remain untested.
 
 ## Architecture
 
@@ -56,16 +58,16 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | **6 — custom classifier** | Yes | Yes — session split integrity, classification HTTP contract, low-score → `unknown` → `hold` with a fake classifier | **No real dataset, webcam capture or training run.** No photos were collected, no GPU/Colab/Kaggle job ran, and `docs/model_card.md` contains no accuracy number. |
 | **7 — provider registry and adapters** | Yes | Yes — synthetic or fake-agent tests only: inline-secret rejection, auth headers, per-request SigV4 signing, task-id body checks, local_only routing, 401/403/429 handling, management API and Providers screen | **No real AWS/Azure/GCP account or endpoint.** SigV4 was signed with fake credentials against a local fake server; managed adapters were tested against a local JSON server. No hosted endpoint was called. |
 | **8 — registry, decision log, cascade, bandit** | Yes | Yes — synthetic or fake-agent tests only: hash/pickle rejection, pinned-version filtering, log retention/hash-only images, validation-split Wilson confidence, novelty guards, safetensors reload, escalation, shadow/audit/drift, retraining on audit rows, deadline-aware bandit, reward-unit config and replay caveat | **No real VLM, token bill or factory outcome.** The agent is `DeterministicFakeAgent`; log rows are synthetic; bandit replay uses synthetic per-provider outcomes. Those cases are skipped, not passed. |
-| **Dashboard — local UI** | Yes | Yes — demo APIs, token gate, bind rules, run validation, mock-fault refusal, stop label, provider management | **No live camera or real run.** The demo UI was launched and a real headless-Chrome screenshot was captured; Playwright is not installed, so its optional test skipped. |
+| **9 — unified web console** | Partial — milestones 1–2: app shell, Home, Providers, Models and Decisions. Milestones 3–4 (tree, savings, routing, runs, evidence) are labelled placeholders. | Yes — demo APIs, checklist, provider registry (CRUD, confirmation, audit), model pins/hash/rollback, decision filters/labelling, CSRF/Origin/Host checks, read-only mode, secret hygiene, missing-data states | **No real browser automation or live data.** Playwright is not installed, so both screenshot tests skipped. No camera, real provider, Docker broker or physical run was used; milestones 3–4 are not built. |
 
 ## Test status
 
 Collected from the repository with `python -m pytest --collect-only -q`
-(180 tests). Statuses below are from the offline run in this workspace on
+(194 tests). Statuses below are from the offline run in this workspace on
 Windows 11 with Python 3.14.5:
 
 ```text
-160 passed, 20 skipped
+173 passed, 21 skipped
 ```
 
 <!-- TEST_TABLE_START -->
@@ -159,6 +161,19 @@ Windows 11 with Python 3.14.5:
 | TC8.30 | tests/phase8/test_tc8_bandit.py | Passed — reward weights come from config and expose documented units |
 | TC8.31 | tests/phase8/test_tc8_tree.py | Passed — random audit samples are reproducible by seed and marked `audit_sampled` separately |
 | TC8.32 | tests/phase8/test_tc8_tree.py | Passed — retraining combines previous and new rows and evaluates on audited rows |
+| TC9.1 | tests/phase9/test_tc9_console.py | Passed — app shell, navigation, environment label and demo banner |
+| TC9.2 | tests/phase9/test_tc9_console.py | Passed — Home checklist driven by broker/provider/model/run/result state |
+| TC9.3 | tests/phase9/test_tc9_console.py | Passed — Providers contract, test connection, confirmed removal |
+| TC9.4 | tests/phase9/test_tc9_console.py | Passed — provider writes go through `ProviderManager` and appear in `ui_audit` |
+| TC9.5 | tests/phase9/test_tc9_console.py | Passed (2 tests) — CSRF, Origin and Host rejection; plain local clients still work |
+| TC9.6 | tests/phase9/test_tc9_console.py | Passed — read-only mode blocks writes and audits the refusal |
+| TC9.7 | tests/phase9/test_tc9_console.py | Passed — model pins/hashes and confirmation-gated rollback |
+| TC9.8 | tests/phase9/test_tc9_console.py | Passed — decision filters, detail fields and progress counts |
+| TC9.9 | tests/phase9/test_tc9_console.py | Passed — outcome labeling writes through `DecisionLog` and is audited |
+| TC9.10 | tests/phase9/test_tc9_console.py | Passed — missing artifacts return `insufficient_data` with a next step |
+| TC9.11 | tests/phase9/test_tc9_console.py | Passed — demo banner and SYNTHETIC marker on every demo response |
+| TC9.12 | tests/phase9/test_tc9_console.py | Passed — secrets absent from responses, errors, logs and the audit file |
+| TC9.13 | tests/phase9/test_tc9_console.py | Skipped — Playwright not installed; no console screenshot was taken |
 | UI | tests/test_ui_dashboard.py, tests/test_ui_live_source.py | Passed (13 tests); optional Playwright screenshot skipped — package not installed |
 | REAL-MODEL | tests/test_real_model.py | Skipped — RUN_REAL_MODEL not set; no model download or real inference run |
 <!-- TEST_TABLE_END -->
@@ -360,13 +375,12 @@ on real audited data is unknown. The savings report and the replay comparison
 are arithmetic over logged/synthetic values, not measurements of a deployment.
 TC8.20–TC8.22 are skipped with their reasons in the test table.
 
-## Local dashboard
+## Local console
 
-![Dashboard in demo mode](docs/screenshots/dashboard-demo.png)
-
-This is a real headless-Chrome screenshot of `python -m ui --demo --port 8099`.
-Every value in it is synthetic; the banner is part of the page, not an image
-annotation.
+No Phase 9 screenshot is committed: Playwright is not installed here, so the
+optional screenshot test skipped. The image in `docs/screenshots/` is the older
+Phase 7 dashboard, kept for history; it does not show the new navigation or
+screens.
 
 ```bash
 # Demo data: no camera, broker, Docker or cloud endpoint
@@ -375,20 +389,35 @@ python -m ui --demo --port 8080
 # Read the latest logs/live run artifacts read-only
 python -m ui --port 8080
 
-# Non-loopback bind needs both the explicit flag and API_TOKEN
+# Refuse every write, for a view-only kiosk
+python -m ui --read-only --port 8080
+
+# Non-loopback bind needs the flag, API_TOKEN and an accepted Host name
 API_TOKEN="$(python -c "import secrets; print(secrets.token_urlsafe(32))")" \
-  python -m ui --host 0.0.0.0 --allow-remote --port 8080
+  python -m ui --host 0.0.0.0 --allow-remote --allowed-host edge-console.local --port 8080
 ```
 
-The page is a single HTML/CSS/JS document served by FastAPI. Charts are drawn
-with canvas and there are no CDN scripts, so it works offline. Panels show the
-latest frame with prediction/score overlay, provider health/EWMA/circuit/last
-failover, latency with p50/p95/p99, counts, events and actuation rows. Run
-controls accept only typed parameters (`source`, `fps`, `deadline_ms`,
-`duration`, `endpoints`, `camera`) and launch `live_run.py` as a separate
-process with no shell. Mock fault buttons require a confirmation field and only
-accept loopback providers configured at startup. The software stop is labelled
-**not an emergency stop** in both the button and the API response.
+The console is one FastAPI page with left-hand navigation and plain
+HTML/CSS/JS. Charts are drawn with canvas and there are no CDN requests, so it
+works offline. Milestones 1–2 expose Home, Providers, Models and Decisions;
+the remaining screens are visible but marked `soon` until milestones 3–4.
+
+Home has a getting-started checklist driven by real state (broker, healthy
+provider, model pin, test run, recorded results), each with a link or a
+one-click demo run. It also shows providers, outbox depth, counts and latency
+p50/p95/p99, each with a `source:` line. Providers supports add/edit/remove,
+test connection and a two-step wizard that only accepts environment variable
+names. Models shows pins, per-version SHA-256 verification and provider version
+matches, with a confirmation-gated rollback. Decisions supports filters, a
+detail drawer and outcome labelling with <kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd>.
+
+Unsafe requests need a CSRF token. The CLI enforces it on every `POST`,
+`PUT` and `DELETE`; browser-originated requests also get Host and Origin
+validation. Every write attempt is appended to `logs/ui/ui_audit.jsonl`.
+`--read-only` refuses every write. The temporary live controls on Home keep
+the Phase 7 run start/stop, mock-fault and software-stop functions reachable
+until the Runs and faults screen lands; the software stop remains labelled
+**not an emergency stop**.
 
 Read [docs/UI.md](docs/UI.md) for the API, data sources and security notes.
 
