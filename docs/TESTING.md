@@ -48,13 +48,13 @@ python -m scripts.check_docs
 Current offline result in this workspace (Windows 11, Python 3.14.5):
 
 ```text
-173 passed, 21 skipped
+175 passed, 19 skipped
 ```
 
 Skipped: 4 real-model tests, 6 Phase 2 broker tests, 1 Phase 3 broker test,
 2 Phase 5b hardware-gated tests, 1 optional PyBullet test, 1 Phase 6 webcam
 test, 1 Phase 7 real-account smoke test, 3 Phase 8 real-VLM/token/outcome
-tests and 2 optional Playwright screenshot tests (dashboard and console).
+tests. Playwright screenshot tests (dashboard and console) now pass.
 
 ## 2. Broker tier (Docker)
 
@@ -182,7 +182,7 @@ confirmation and non-mock refusal; and the software-stop label.
 
 ```bash
 python -m pytest tests/test_ui_dashboard.py tests/test_ui_live_source.py -q
-# 13 passed, 1 skipped
+# 14 passed
 python -m ui --demo --port 8080
 ```
 
@@ -252,7 +252,7 @@ this workspace.
 
 This tier is entirely offline and deterministic. It needs no VLM, no billed
 agent, no physical hand and no real provider. The agent is
-`decisions.agent.DeterministicFakeAgent`; the log rows are synthetic; the
+`edgegrip.decisions.agent.DeterministicFakeAgent`; the log rows are synthetic; the
 bandit replay uses synthetic per-provider outcomes.
 
 ```bash
@@ -309,7 +309,7 @@ or cloud endpoint is needed.
 
 ```bash
 python -m pytest tests/phase9 -q
-# 13 passed, 1 skipped
+# 14 passed
 ```
 
 It covers:
@@ -333,13 +333,13 @@ It covers:
 - no secret value in any response, 422 validation body, captured log or audit
   line (the validation handler drops Pydantic's echoed input).
 
-TC9.13 is skipped because Playwright is not installed. Milestones 3–4 are not
-built, so tree mode, savings, routing, run history and the evidence page have no
-tests yet; the navigation marks them `soon`.
+TC9.13 runs when Playwright and a browser binary are available. Milestones 3–4
+are now built: tree, savings, routing, runs/faults, evidence, alerts, reports,
+settings and help endpoints and screens exist.
 
 The tree trainer needs `scikit-learn` and `safetensors` from
 `requirements.txt`. A managed Windows host may block a freshly installed
-extension DLL on first use; `decisions.tree` retries that specific transient
+extension DLL on first use; `edgegrip.decisions.tree` retries that specific transient
 import error a few times, then fails with a clear message rather than hiding a
 missing package.
 
@@ -473,9 +473,9 @@ The README test table is the authoritative ID-to-file map, checked by
   offline tests start Uvicorn in-process and use `urllib`; the Playwright tests
   skip because the package is not installed. No camera feed, real provider,
   Docker broker or physical run was used.
-- That milestones 3–4 of the console exist. Decision tree, Savings, Routing,
-  Runs and faults, Evidence and `docs/UI.md`'s later sections remain planned;
-  the screens are labelled placeholders, not working features.
+- That the console was exercised against a real browser session beyond the
+  Playwright smoke tests; axe-core is not installed, so accessibility is a
+  documented manual checklist only.
 - That the console's per-provider model version is real. `providers.yaml` has
   no model version field, so the live Models screen reports `version not
   recorded` until a provider (or telemetry) supplies one; the demo fixture does

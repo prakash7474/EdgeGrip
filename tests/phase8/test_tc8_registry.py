@@ -7,7 +7,7 @@ import json
 import pytest
 import requests
 
-from models.registry import (
+from edgegrip.models.registry import (
     ModelManifest,
     ModelStore,
     ModelRegistry,
@@ -16,7 +16,7 @@ from models.registry import (
     UnsafeModelFormat,
     build_health_app,
 )
-from phase3_router.router import Router
+from edgegrip.routing.router import Router
 from tests.phase7.helpers import serve_app
 from tests.phase8.helpers import (
     MODEL_ID,
@@ -98,7 +98,7 @@ def test_tc8_4_rollback_command_moves_the_pin(tmp_path):
         pins={MODEL_ID: "2.0.0"},
         history={MODEL_ID: ["1.0.0"]},
     )
-    from models.registry import main
+    from edgegrip.models.registry import main
 
     assert main(["rollback", "--registry", str(manifest),
                  "--model-id", MODEL_ID]) == 0

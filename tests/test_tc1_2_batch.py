@@ -12,14 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from phase1_pipeline.benchmark import (
+from edgegrip.benchmark import (
     CSV_FIELDS,
     render_measurement,
     run_benchmark,
     update_measurements,
 )
-from phase1_pipeline.capture import FrameGrabber
-from phase1_pipeline.client import CloudClient
+from edgegrip.capture.camera import FrameGrabber
+from edgegrip.inference.client import CloudClient
 
 REQUEST_COUNT = 20
 

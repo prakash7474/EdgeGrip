@@ -16,11 +16,11 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from phase2_reliability.common import Message
-from phase2_reliability.config import load_settings
-from phase2_reliability.worker import Worker
-from phase3_router import HTTPProvider, Router
-from phase4_conflict import ConflictStore, DecisionGate
+from edgegrip.delivery.message import Message
+from edgegrip.delivery.config import load_settings
+from edgegrip.delivery.worker import Worker
+from edgegrip.routing import HTTPProvider, Router
+from edgegrip.conflict import ConflictStore, DecisionGate
 
 
 def main() -> None:

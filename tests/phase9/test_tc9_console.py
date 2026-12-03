@@ -24,9 +24,9 @@ from pathlib import Path
 import pytest
 import uvicorn
 
-from decisions.log import DecisionLog, DecisionRecord
-from models.registry import ModelRegistry
-from providers.manager import ProviderManager
+from edgegrip.decisions.log import DecisionLog, DecisionRecord
+from edgegrip.models.registry import ModelRegistry
+from edgegrip.providers.manager import ProviderManager
 from ui.console import DEMO_BANNER
 from ui.data import DemoSource, LiveSource
 from ui.server import BindError, create_app, validate_bind
@@ -186,10 +186,11 @@ def test_tc9_1_shell_has_navigation_environment_and_demo_banner(demo_server):
     assert '<meta name="csrf-token" content="' in text
     assert not any(f'src="http' in text for _ in [0])
     for route in ("home", "providers", "models", "decisions", "tree",
-                  "savings", "routing", "runs", "evidence"):
+                  "savings", "routing", "runs", "evidence", "alerts", "reports",
+                  "settings", "help"):
         assert f'data-route="{route}"' in text
-    assert text.count("data-env") == 9  # one environment label per screen
-    assert text.count('data-synthetic') == 4  # implemented screens carry the badge
+    assert text.count("data-env") == 13  # one environment label per screen
+    assert text.count('data-synthetic') == 13  # implemented screens carry the badge
 
     code, session, _ = _json(f"{demo_server}/api/session")
     assert code == 200
@@ -633,8 +634,8 @@ def test_tc9_13_optional_playwright_console_screenshot(tmp_path):
             except Exception as exc:  # pragma: no cover - browser binary missing
                 pytest.skip(f"playwright browser unavailable: {exc.__class__.__name__}")
             page = browser.new_page(viewport={"width": 1440, "height": 1100})
-            page.goto(base_url, wait_until="networkidle")
-            page.wait_for_selector("#providers .provider")
+            page.goto(base_url, wait_until="domcontentloaded")
+            page.wait_for_selector("#checklist .check", timeout=15000)
             page.screenshot(path=str(tmp_path / "console-demo.png"), full_page=True)
             assert DEMO_BANNER in page.locator("#demo-banner").inner_text()
             assert page.locator("#checklist .check").count() == 5

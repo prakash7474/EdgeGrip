@@ -6,6 +6,6 @@
 #
 # The empty list preserves Phase 1-6 behavior. The worker only reads this file
 # when PROVIDERS_CONFIG is set (or you build the router through
-# providers.manager.ProviderManager).
+# edgegrip.providers.manager.ProviderManager).
 version: 1
 providers: []

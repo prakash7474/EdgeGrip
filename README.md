@@ -30,7 +30,7 @@ source. The firmware and the physical hand remain untested.
 
 ## Architecture
 
-![Architecture diagram](architecture-diagram.svg)
+![Architecture diagram](docs/assets/architecture-diagram.svg)
 
 A frame is captured on the edge, written to a SQLite outbox as `pending`
 *before* it is published, and sent over MQTT QoS 1. The worker deduplicates by
@@ -231,7 +231,7 @@ change Phase 1–5 behavior, and `TASK` defaults to `detection`.
 
    ```bash
    TASK=classification MODEL_ID=microsoft/resnet-18 \
-     API_TOKEN=replace-with-a-real-token python -m real_server --port 8001
+     API_TOKEN=replace-with-a-real-token python -m edgegrip.inference.real_server --port 8001
    ```
 
    `config/policy.classification.example.json` maps the example labels (`bolt`,
@@ -246,7 +246,7 @@ future came from a specific local dataset, not from this README.
 
 The router can now be built from `providers.yaml` instead of a comma-separated
 URL list. The registry is opt-in: set `PROVIDERS_CONFIG` (or build the router
-through `providers.manager.ProviderManager`) and Phase 1–6 behavior is
+through `edgegrip.providers.manager.ProviderManager`) and Phase 1–6 behavior is
 unchanged.
 
 ```yaml
@@ -267,10 +267,10 @@ providers:
 
 ```bash
 # Validate the file (a bad inline secret is rejected, not ignored)
-python -c "from providers.registry import load_registry; print(load_registry('providers.yaml').public())"
+python -c "from edgegrip.providers.registry import load_registry; print(load_registry('providers.yaml').public())"
 
 # Send a live run through the registry instead of --endpoints
-PROVIDERS_CONFIG=providers.yaml python live_run.py --duration 30 --fps 1 --source images
+PROVIDERS_CONFIG=providers.yaml python edgegrip.runtime.live_run.py --duration 30 --fps 1 --source images
 ```
 
 Provider adapters put the task id in the request body and require it in the
@@ -291,7 +291,7 @@ options: [docs/PROVIDERS.md](docs/PROVIDERS.md). Secret handling and rotation:
 Phase 8 is additive. Phase 1–7 routers keep their behavior unless a model pin,
 a decision log or a bandit is configured explicitly.
 
-**Pinned models.** `models/manifest.json` lists each model version with its
+**Pinned edgegrip.models.** `models/manifest.json` lists each model version with its
 SHA-256, task, labels, input size and threshold, and `pins` names the version a
 server must use. A server pulls that pinned artifact into a local store and
 verifies the hash before exposing it. Only `.safetensors` is accepted; pickle
@@ -300,12 +300,12 @@ pinned-version provider filter can be passed to the existing router, so a
 provider reporting the wrong model version is skipped.
 
 ```bash
-python -m models.registry status
-python -m models.registry pull --model-id gripper-classifier --dest local_models
-python -m models.registry rollback --model-id gripper-classifier
+python -m edgegrip.models.registry status
+python -m edgegrip.models.registry pull --model-id gripper-classifier --dest local_models
+python -m edgegrip.models.registry rollback --model-id gripper-classifier
 ```
 
-`LoadedModel.health()` and `models.registry.build_health_app()` report
+`LoadedModel.health()` and `edgegrip.models.registry.build_health_app()` report
 `model_id`, `version`, `sha256` and `hash_verified` on `/health`.
 
 **Decision log.** `decisions/log.py` stores each task with task id, timestamp,
@@ -339,10 +339,10 @@ the dataset snapshot saved with the artifact into the new log rows and reports
 accuracy on the audited rows.
 
 ```bash
-python -m decisions.tree train --log decisions.db \
+python -m edgegrip.decisions.tree train --log decisions.db \
   --config config/tree.example.json --out trees/v1
-python -m decisions.tree export --tree trees/v1
-python -m decisions.tree savings --log decisions.db
+python -m edgegrip.decisions.tree export --tree trees/v1
+python -m edgegrip.decisions.tree savings --log decisions.db
 ```
 
 The savings report uses only measured audit rows: it averages the agent tokens
@@ -350,7 +350,7 @@ and cost recorded on audited tree-handled tasks, multiplies by the tree-handled
 tasks that did not call the agent, and reports the dataset dates. With no audit
 it reports zeros and `insufficient_data: true` rather than inventing a number.
 
-**Bandit routing.** `routing/bandit.py` implements epsilon-greedy and Thompson
+**Bandit edgegrip.routing.** `routing/bandit.py` implements epsilon-greedy and Thompson
 sampling over healthy providers, with reward
 `-latency_weight*latency_ms - cost_weight*cost - failure_penalty`. The three
 weights are configuration with fixed units: reward per millisecond, reward per
@@ -364,7 +364,7 @@ the provider that was actually chosen has a logged outcome — so its report is 
 sanity check of the arithmetic and constraints, not proof of improvement.
 
 ```bash
-python -c "from routing.bandit import BanditConfig; print(BanditConfig.from_file('config/bandit.example.json').to_mapping())"
+python -c "from edgegrip.routing.bandit import BanditConfig; print(BanditConfig.from_file('config/bandit.example.json').to_mapping())"
 ```
 
 **What is not verified.** Phases 7 and 8 are synthetic or fake-agent tests

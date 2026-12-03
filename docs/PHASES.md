@@ -3,7 +3,7 @@
 A low-cost robotic hand for small factories that cannot afford a local AI
 server. An edge client captures a camera frame, sends it through a reliable
 MQTT link, and gets a conflict-checked decision back from one of several
-inference providers.
+inference edgegrip.providers.
 
 This folder is the phase-by-phase implementation. Phases 1–5b are implemented
 and tested offline; the Phase 5b firmware sketch is **untested on real
@@ -35,15 +35,15 @@ Skipped: 4 real-model tests (`RUN_REAL_MODEL!=1`), 6 Phase 2 broker tests plus
 
 ```
 camera / images
-      │  phase1_pipeline/capture.py
+      │  edgegrip.capture/capture.py
       ▼
 Frame(name, jpeg_bytes, width, height)
-      │  phase2_reliability/outbox.py  (pending row before send)
+      │  edgegrip.delivery/outbox.py  (pending row before send)
       ▼
 Publisher ──MQTT QoS 1──► Mosquitto ──► Worker
       ▲                                   │  dedup by task_id
       │ ACK                               ▼
-      └──────────────────────────── phase3_router/router.py
+      └──────────────────────────── edgegrip.routing/router.py
                                           │ health checks
                                           │ circuit breaker
                                           │ remaining-deadline / remaining-providers
@@ -83,22 +83,22 @@ Phase 1 can still be run on its own: capture → HTTP POST → measured round tr
 ├── images/                       # sample frames + labels.json
 ├── mock_server/                  # deterministic /predict and /predict/slow
 ├── real_server/                  # optional RT-DETR endpoint
-├── phase1_pipeline/
+├── edgegrip.capture/
 │   ├── capture.py                # camera with sample-image fallback
 │   ├── client.py                 # HTTP POST, timeouts, latency, structured errors
 │   ├── benchmark.py              # N requests, CSV, avg/min/max
 │   └── config.py
-├── phase2_reliability/
+├── edgegrip.delivery/
 │   ├── common.py                 # message format + task context fields
 │   ├── outbox.py                 # durable pending/sent/acked state
 │   ├── publisher.py              # QoS 1, ACK, backoff resend, offline drain
 │   ├── worker.py                 # dedup, inference, claim, gate, result publish
 │   └── config.py
-├── phase3_router/
+├── edgegrip.routing/
 │   ├── router.py                 # health, breaker, EWMA, sequential failover
 │   ├── config.py
 │   └── providers/                # base protocol, HTTP adapter, controllable mocks
-├── phase4_conflict/
+├── edgegrip.conflict/
 │   ├── context.py                # TaskContext (task_id, attempt, ts, deadline)
 │   ├── store.py                  # results, discarded, applied_ids, DecisionGate
 │   └── __init__.py
@@ -182,14 +182,14 @@ Two terminals for the baseline path:
 python -m mock_server --port 8000
 
 # terminal 2
-python -c "from phase1_pipeline.capture import capture_once; \
-from phase1_pipeline.client import CloudClient; \
+python -c "from edgegrip.capture.camera import capture_once; \
+from edgegrip.inference.client import CloudClient; \
 f = capture_once('images', camera_enabled=False); \
 r = CloudClient('http://127.0.0.1:8000/predict').predict(f.jpeg_bytes, f.name); \
 print(r.label, r.latency_ms, 'ms')"
 
 # 20 requests: CSV rows, avg/min/max, measurements doc
-python -m phase1_pipeline.benchmark --count 20 --no-camera
+python -m edgegrip.benchmark --count 20 --no-camera
 ```
 
 `--no-camera` skips the webcam probe; capture falls back to `images/` when no
@@ -201,7 +201,7 @@ device is available.
 pip install -r requirements-real.txt
 python -m real_server --port 8001
 export INFERENCE_ENDPOINT=http://127.0.0.1:8001/predict
-python -m phase1_pipeline.benchmark --count 20 --no-camera
+python -m edgegrip.benchmark --count 20 --no-camera
 RUN_REAL_MODEL=1 REAL_ENDPOINT=http://127.0.0.1:8001/predict python -m pytest tests/test_real_model.py -v
 ```
 
@@ -255,17 +255,17 @@ Guarantee: *no message loss in the tested failure modes*.
 
 ## Phase 3 — multi-provider router
 
-`phase3_router/router.py` routes each task to **exactly one provider**:
+`edgegrip.routing/router.py` routes each task to **exactly one provider**:
 
 - Background health checks with a cached result — never on the request path.
 - Circuit breaker: opens after consecutive failures, skips the provider during
   cooldown, half-open trial, closes on success.
-- EWMA latency preference among healthy providers.
+- EWMA latency preference among healthy edgegrip.providers.
 - Sequential failover only; providers are never called in parallel.
 - Per-attempt timeout derived from `remaining_deadline / remaining_providers`
   with a floor, split into connect and read budgets.
 
-Providers live in `phase3_router/providers/`: an HTTP adapter plus two
+Providers live in `edgegrip.routing/providers/`: an HTTP adapter plus two
 controllable mock servers (force 503, slow, hang, random faults, label
 override) and the optional real endpoint.
 
@@ -323,8 +323,8 @@ of the existing phases against cloud-hosted `real_server` instances.
   missing/wrong values get `401`, and an unconfigured server returns `503`.
   `/health` returns only model and device. The client reads `API_TOKEN` and
   never logs it.
-- **`live_run.py`** — webcam at a requested fps for a requested duration,
-  through outbox → MQTT → worker → router → providers. It measures latency on
+- **`edgegrip.runtime.live_run.py`** — webcam at a requested fps for a requested duration,
+  through outbox → MQTT → worker → router → edgegrip.providers. It measures latency on
   the edge clock and writes `docs/live_results.md` with sent/acked/applied/
   safe-default/lost counts, duplicates, p50/p95/p99, achieved fps, max outbox
   depth, failover events and the recorded environment. `--soak` adds a
@@ -350,7 +350,7 @@ docker run --rm -p 8001:8001 \
 
 # Live run against one or two endpoints
 export ROUTER_ENDPOINTS="http://VM_A:8001/predict,http://VM_B:8001/predict"
-python live_run.py --duration 120 --fps 2 --soak \
+python edgegrip.runtime.live_run.py --duration 120 --fps 2 --soak \
   --network "home fibre, Wi-Fi 5" --vm-type "e2-standard-2" --region "us-central1"
 
 # Timed fault sequence in a second terminal
@@ -391,7 +391,7 @@ commands.
   (checksum/format/NACK reasons, dedup window, limits, safe state) run in
   pytest without hardware. `SerialActuator` is tested against it through the
   real framing and ACK-matching path.
-- **`live_run.py`** records **capture → actuator ACK** latency on the edge
+- **`edgegrip.runtime.live_run.py`** records **capture → actuator ACK** latency on the edge
   clock, ACK/NACK/hold counts and percentiles in `docs/live_results.md`, plus
   one row per task (including holds) in `logs/live/<run>/actuation.csv`. `--actuator
   stub|sim|serial`, `--serial-port` and `--policy` select the backend; the
@@ -401,12 +401,12 @@ commands.
 python -m pytest tests/phase5b -q          # no hardware, no broker
 
 # Live run with the logging stub actuator (never moves anything)
-python live_run.py --duration 30 --fps 2 --actuator stub \
+python edgegrip.runtime.live_run.py --duration 30 --fps 2 --actuator stub \
   --endpoints http://127.0.0.1:8001/predict
 
 # Live run against a real controller; read docs/hardware.md first
 export ACTUATION_SERIAL_PORT=COM5
-python live_run.py --duration 30 --fps 1 --actuator serial \
+python edgegrip.runtime.live_run.py --duration 30 --fps 1 --actuator serial \
   --policy actuator/policy.example.json --endpoints ...
 ```
 

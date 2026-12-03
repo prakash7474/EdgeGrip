@@ -25,8 +25,8 @@ from pathlib import Path
 import pytest
 import uvicorn
 
-from actuator.policy import Policy
-from real_server.app import (
+from edgegrip.actuator.policy import Policy
+from edgegrip.inference.real_server.app import (
     ClassificationModel,
     configured_task,
     create_app,

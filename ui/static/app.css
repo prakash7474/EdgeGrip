@@ -557,3 +557,26 @@ pre.features {
   .filter-form, .wizard-step { grid-template-columns: 1fr; }
   .content { padding: .8rem; }
 }
+
+/* ---- Toasts ---- */
+.toast-container { position: fixed; bottom: 1rem; right: 1rem; z-index: 1000; display: flex; flex-direction: column; gap: .5rem; }
+.toast { background: var(--panel, #1e293b); color: var(--text, #e2e8f0); padding: .6rem .9rem; border-radius: 8px; border: 1px solid var(--border, #334155); box-shadow: 0 4px 12px rgba(0,0,0,.25); font-size: .9rem; transition: opacity .3s ease, transform .3s ease; }
+.toast-ok { border-color: #10b981; }
+.toast-error { border-color: #ef4444; }
+.toast-hide { opacity: 0; transform: translateY(8px); }
+.toast-undo { cursor: pointer; background: #2563eb; color: #fff; border: none; }
+
+/* ---- Light theme ---- */
+html.light { --bg: #f8fafc; --panel: #ffffff; --panel-2: #f1f5f9; --text: #0f172a; --muted: #475569; --border: #cbd5e1; --accent: #2563eb; --danger: #dc2626; --ok: #059669; }
+html.light body { background: var(--bg); color: var(--text); }
+
+/* ---- Reduced motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* ---- Theme toggle button ---- */
+.theme-toggle { position: fixed; top: .75rem; right: .75rem; z-index: 50; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: .35rem .6rem; cursor: pointer; color: var(--text); font-size: .85rem; }
+
+/* ---- Status icon+text+color ---- */
+.state-badge::before { margin-right: .35rem; }

@@ -1,4 +1,4 @@
-"""Capture-to-actuator-ACK join used by ``live_run.py`` (Phase 5b req 7).
+"""Capture-to-actuator-ACK join used by ``edgegrip.runtime.live_run.py`` (Phase 5b req 7).
 
 The full live run needs an MQTT broker, so this checks the measurement join
 itself with explicit perf_counter values: ACKed commands count, holds and
@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import csv
 
-from actuator import ActuationResult, GripOutcome
-from live_run import capture_to_actuator_ack_ms, write_actuation_csv
+from edgegrip.actuator import ActuationResult, GripOutcome
+from edgegrip.runtime.live_run import capture_to_actuator_ack_ms, write_actuation_csv
 
 
 def outcome(task_id: str, *, acked: bool, acked_perf: float | None) -> GripOutcome:

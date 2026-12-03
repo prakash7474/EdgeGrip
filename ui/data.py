@@ -481,7 +481,7 @@ class LiveSource:
 
     def _counts(self) -> dict[str, Any]:
         run_dir = self._latest_run_dir()
-        outbox_db = (run_dir / "outbox.db") if run_dir else self.root / "phase2_reliability" / "outbox.db"
+        outbox_db = (run_dir / "outbox.db") if run_dir else self.root / "data" / "outbox.db"
         conflict_db = (run_dir / "conflict.db") if run_dir else None
 
         by_state = {row["state"]: int(row["count"]) for row in self._query(
@@ -828,7 +828,7 @@ class LiveSource:
                            "This is not an emergency stop.",
             }
         try:
-            from actuator.serial_actuator import SerialActuator
+            from edgegrip.actuator.serial_actuator import SerialActuator
 
             actuator = SerialActuator(port)
             try:

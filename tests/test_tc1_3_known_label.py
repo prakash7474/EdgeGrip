@@ -11,8 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-from phase1_pipeline.capture import FrameGrabber, encode_jpeg
-from phase1_pipeline.client import CloudClient
+from edgegrip.capture.camera import FrameGrabber, encode_jpeg
+from edgegrip.inference.client import CloudClient
 
 IMAGES_DIR = Path(__file__).resolve().parent.parent / "images"
 

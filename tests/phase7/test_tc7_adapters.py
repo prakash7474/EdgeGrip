@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from providers.adapters import EdgeGripHTTPAdapter, build_adapter
-from providers.auth import GoogleServiceAccount, SigV4
-from providers.registry import registry_from_mapping
+from edgegrip.providers.adapters import EdgeGripHTTPAdapter, build_adapter
+from edgegrip.providers.auth import GoogleServiceAccount, SigV4
+from edgegrip.providers.registry import registry_from_mapping
 from tests.phase7.helpers import serve_fake_provider
 
 TOKEN_ENV = "PHASE7_ADAPTER_TOKEN"

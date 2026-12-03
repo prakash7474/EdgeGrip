@@ -1,4 +1,4 @@
-"""Console data for Phase 9: environment label, checklist, models, decisions.
+"""Console data for Phase 9: environment label, checklist, models, edgegrip.decisions.
 
 Every response says where it came from. A missing artifact is reported as
 ``insufficient_data`` with a ``next_step``; the console never substitutes a
@@ -20,9 +20,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from decisions.log import DECIDERS, OUTCOMES, DecisionLog
-from models.registry import ModelRegistry, ModelRegistryError, file_sha256
-from providers.registry import RegistryError, validate_provider
+from edgegrip.decisions.log import DECIDERS, OUTCOMES, DecisionLog
+from edgegrip.models.registry import ModelRegistry, ModelRegistryError, file_sha256
+from edgegrip.providers.registry import RegistryError, validate_provider
 
 ENVIRONMENT_LABELS = (
     "demo",
@@ -609,7 +609,7 @@ class LiveConsole:
                 "insufficient_data": True,
                 "reason": f"No model manifest was found at {path}.",
                 "next_step": (
-                    "Create a manifest with `python -m models.registry pin "
+                    "Create a manifest with `python -m edgegrip.models.registry pin "
                     "--model-id M --version V`, or set MODEL_REGISTRY_PATH."
                 ),
                 "generated_at": utc_now(),
@@ -1035,3 +1035,6 @@ def build_home(
             },
         },
     }
+
+# Load milestone 3/4 method bindings.
+from ui import _extras  # noqa: F401

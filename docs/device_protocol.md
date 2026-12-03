@@ -102,7 +102,7 @@ NACK "|" command_id "|" reason  "|" detail LF
 - A reply echoes the `command_id` of the frame it answers.
 - **ACK means the command was accepted and applied, not that the motion has
   finished.** Motion is executed after the ACK is sent; the ACK latency
-  measured by `live_run.py` is therefore the command acceptance latency.
+  measured by `edgegrip.runtime.live_run.py` is therefore the command acceptance latency.
 
 | NACK reason | Meaning |
 |---|---|
@@ -169,7 +169,7 @@ an edge restart therefore carries the same id.
 - A reply timeout is 1 s by default. No reply means **unconfirmed**, not
   failed: the command may have been executed. It is recorded with no ACK and
   is **never retried automatically**.
-- A NACK is final for that command; the host does not retry. `live_run.py`
+- A NACK is final for that command; the host does not retry. `edgegrip.runtime.live_run.py`
   records the reason in `actuation_log`.
 - `ActuationGrip` claims `task_id` in `actuation_log` before sending, so a
   task causes at most one command even across duplicate deliveries, two

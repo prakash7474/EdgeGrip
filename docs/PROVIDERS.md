@@ -3,7 +3,7 @@
 Phase 7 replaces a bare comma-separated endpoint list with a validated
 `providers.yaml` registry. It is opt-in:
 
-- `PROVIDERS_CONFIG=providers.yaml python live_run.py ...` uses the registry.
+- `PROVIDERS_CONFIG=providers.yaml python edgegrip.runtime.live_run.py ...` uses the registry.
 - An embedded `Worker` uses it when `PROVIDERS_CONFIG` is set.
 - Without `PROVIDERS_CONFIG`, Phase 1–6 behavior (including `ROUTER_ENDPOINTS`)
   is unchanged.
@@ -210,7 +210,7 @@ above and must return the task id.
 
 ## Router policy
 
-- Healthy **local** providers are tried before cloud providers.
+- Healthy **local** providers are tried before cloud edgegrip.providers.
 - Within a group, ordering is `EWMA latency × cost_weight`, then `priority`,
   then declaration order.
 - Tasks marked `local_only` (for example

@@ -29,6 +29,7 @@
     </div>
   </header>
 
+  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle light or dark theme">Theme</button>
   <div class="shell">
     <nav class="sidebar" aria-label="Console sections">
       <h2 class="nav-title">Screens</h2>
@@ -37,11 +38,15 @@
         <li><a class="nav-link" href="#/providers" data-route="providers"><span aria-hidden="true">☁</span> Providers</a></li>
         <li><a class="nav-link" href="#/models" data-route="models"><span aria-hidden="true">▣</span> Models</a></li>
         <li><a class="nav-link" href="#/decisions" data-route="decisions"><span aria-hidden="true">≡</span> Decisions</a></li>
-        <li><a class="nav-link" href="#/tree" data-route="tree"><span aria-hidden="true">⑂</span> Decision tree <span class="soon">soon</span></a></li>
-        <li><a class="nav-link" href="#/savings" data-route="savings"><span aria-hidden="true">％</span> Savings <span class="soon">soon</span></a></li>
-        <li><a class="nav-link" href="#/routing" data-route="routing"><span aria-hidden="true">⇄</span> Routing <span class="soon">soon</span></a></li>
-        <li><a class="nav-link" href="#/runs" data-route="runs"><span aria-hidden="true">▶</span> Runs and faults <span class="soon">soon</span></a></li>
-        <li><a class="nav-link" href="#/evidence" data-route="evidence"><span aria-hidden="true">✓</span> Evidence <span class="soon">soon</span></a></li>
+        <li><a class="nav-link" href="#/tree" data-route="tree"><span aria-hidden="true">⑂</span> Decision tree</a></li>
+        <li><a class="nav-link" href="#/savings" data-route="savings"><span aria-hidden="true">％</span> Savings</a></li>
+        <li><a class="nav-link" href="#/routing" data-route="routing"><span aria-hidden="true">⇄</span> Routing</a></li>
+        <li><a class="nav-link" href="#/runs" data-route="runs"><span aria-hidden="true">▶</span> Runs and faults</a></li>
+        <li><a class="nav-link" href="#/evidence" data-route="evidence"><span aria-hidden="true">✓</span> Evidence</a></li>
+        <li><a class="nav-link" href="#/alerts" data-route="alerts"><span aria-hidden="true">!</span> Alerts</a></li>
+        <li><a class="nav-link" href="#/reports" data-route="reports"><span aria-hidden="true">▤</span> Reports</a></li>
+        <li><a class="nav-link" href="#/settings" data-route="settings"><span aria-hidden="true">⚙</span> Settings</a></li>
+        <li><a class="nav-link" href="#/help" data-route="help"><span aria-hidden="true">?</span> Help</a></li>
       </ul>
       <p class="nav-help">Every screen shows its environment. Demo data carries a SYNTHETIC badge and is never a measurement.</p>
     </nav>
@@ -465,46 +470,161 @@
         </dialog>
       </section>
 
-      <!-- ==================================================== PLACEHOLDERS -->
+      <!-- ==================================================== MILESTONE 3/4 SCREENS -->
       <section id="screen-tree" class="screen" data-screen="tree" hidden>
         <div class="screen-head">
-          <div><h2>Decision tree</h2><p class="screen-sub">Planned for milestone 3.</p></div>
-          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span></div>
+          <div><h2>Decision tree</h2><p class="screen-sub">Rules, leaf support and confidence, coverage, mode switch, audit rate, drift, retrain.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span><span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span></div>
         </div>
-        <section class="panel"><p class="empty-state">Not built yet. This screen arrives in milestone 3 with readable rules, validation support, mode switching, audit rate, drift and retraining.</p></section>
+        <section class="panel" id="tree-mode-panel">
+          <div class="panel-head"><h3>Mode</h3><span id="tree-mode-status" class="muted"></span></div>
+          <div class="button-row">
+            <button class="button" data-tree-mode="off" type="button">Off</button>
+            <button class="button" data-tree-mode="shadow" type="button">Shadow</button>
+            <button class="button danger" data-tree-mode="live" type="button" data-write="true">Live</button>
+          </div>
+          <p class="muted">Switching to live requires confirmation. Shadow mode never acts on the tree prediction.</p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h3>Rules and leaves</h3><span id="tree-coverage" class="muted"></span></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Rule / leaf</th><th>Support</th><th>Confidence</th><th>Action</th></tr></thead><tbody id="tree-rows"></tbody></table></div>
+          <p id="tree-empty" class="empty-state" hidden></p>
+          <p class="source-line" id="tree-source"></p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h3>Drift and retraining</h3></div>
+          <p id="tree-drift"></p>
+          <div class="button-row"><button id="tree-retrain" class="button" type="button" data-write="true">Retrain</button></div>
+          <p id="tree-retrain-msg" class="control-message" role="status" aria-live="polite"></p>
+        </section>
       </section>
 
       <section id="screen-savings" class="screen" data-screen="savings" hidden>
         <div class="screen-head">
-          <div><h2>Savings</h2><p class="screen-sub">Planned for milestone 3.</p></div>
-          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span></div>
+          <div><h2>Savings</h2><p class="screen-sub">Measured audit rows only; arithmetic, not a real invoice.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span><span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span></div>
         </div>
-        <section class="panel"><p class="empty-state">Not built yet. This screen arrives in milestone 3 and will show “insufficient data” until enough audited rows exist.</p></section>
+        <section class="panel">
+          <div class="table-wrap"><table class="data-table"><tbody id="savings-rows"></tbody></table></div>
+          <p id="savings-empty" class="empty-state" hidden></p>
+          <p class="source-line" id="savings-source"></p>
+        </section>
       </section>
 
       <section id="screen-routing" class="screen" data-screen="routing" hidden>
         <div class="screen-head">
-          <div><h2>Routing</h2><p class="screen-sub">Planned for milestone 3.</p></div>
-          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span></div>
+          <div><h2>Routing</h2><p class="screen-sub">EWMA vs bandit, reward units, A/B switch, biased replay caveat.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span><span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span></div>
         </div>
-        <section class="panel"><p class="empty-state">Not built yet. This screen arrives in milestone 3 with EWMA vs bandit, reward units, the A/B switch and the biased replay caveat.</p></section>
+        <section class="panel">
+          <div class="panel-head"><h3>EWMA</h3></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Provider</th><th>EWMA ms</th><th>Circuit</th></tr></thead><tbody id="routing-ewma"></tbody></table></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h3>Bandit</h3><span id="routing-ab" class="muted"></span></div>
+          <div class="button-row"><button id="routing-ab-toggle" class="button" type="button" data-write="true">Toggle A/B</button></div>
+          <p id="routing-weights" class="muted"></p>
+          <p id="routing-replay" class="muted"></p>
+          <p class="source-line" id="routing-source"></p>
+        </section>
       </section>
 
       <section id="screen-runs" class="screen" data-screen="runs" hidden>
         <div class="screen-head">
-          <div><h2>Runs and faults</h2><p class="screen-sub">Planned for milestone 4.</p></div>
-          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span></div>
+          <div><h2>Runs and faults</h2><p class="screen-sub">Start/stop validated runs, history, fault drill steps.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span><span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span></div>
         </div>
-        <section class="panel"><p class="empty-state">Not built yet. Live controls are temporarily on Home; this screen arrives in milestone 4 with run history, environment labels and fault drills.</p></section>
+        <section class="panel">
+          <div class="panel-head"><h3>Run history</h3></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Run</th><th>Status</th><th>Path</th></tr></thead><tbody id="runs-history"></tbody></table></div>
+          <p id="runs-empty" class="empty-state" hidden></p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h3>Fault drill steps</h3></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Step</th><th>Status</th><th>Detail</th></tr></thead><tbody id="runs-drill"></tbody></table></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h3>Live controls</h3><span class="muted">moved here from Home</span></div>
+          <form id="run-form" class="run-form">
+            <label>Source <select id="run-source" name="source"><option value="camera">camera</option><option value="images">images (smoke test)</option></select></label>
+            <label>FPS <input id="run-fps" name="fps" type="number" min="0.1" max="30" step="0.1" value="2"></label>
+            <label>Deadline (ms) <input id="run-deadline" name="deadline_ms" type="number" min="100" max="60000" step="100" value="8000"></label>
+            <label>Duration (s) <input id="run-duration" name="duration" type="number" min="1" max="3600" step="1" value="60"></label>
+            <label>Camera index <input id="run-camera" name="camera" type="number" min="0" max="16" step="1" value="0"></label>
+            <label class="wide">Provider endpoints (one per line, must end in /predict) <textarea id="run-endpoints" name="endpoints" rows="2" placeholder="http://127.0.0.1:8001/predict"></textarea></label>
+            <div class="button-row wide"><button id="run-start" class="button primary" type="submit">Start run</button><button id="run-stop" class="button" type="button">Stop run</button></div>
+          </form>
+          <p id="control-message" class="control-message" role="status" aria-live="polite"></p>
+        </section>
       </section>
 
       <section id="screen-evidence" class="screen" data-screen="evidence" hidden>
         <div class="screen-head">
-          <div><h2>Evidence</h2><p class="screen-sub">Planned for milestone 4.</p></div>
-          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span></div>
+          <div><h2>Evidence</h2><p class="screen-sub">Verified vs unverified per phase, built from latest test results.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span><span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span></div>
         </div>
-        <section class="panel"><p class="empty-state">Not built yet. This screen arrives in milestone 4 and will be built from the latest test results, not hand-written claims.</p></section>
+        <section class="panel">
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Phase</th><th>Verified</th><th>Note</th></tr></thead><tbody id="evidence-rows"></tbody></table></div>
+          <p id="evidence-empty" class="empty-state" hidden></p>
+          <p class="source-line" id="evidence-source"></p>
+        </section>
       </section>
+
+      <section id="screen-alerts" class="screen" data-screen="alerts" hidden>
+        <div class="screen-head">
+          <div><h2>Alerts</h2><p class="screen-sub">Auth failures, circuit opened, tree disabled, outbox depth, model mismatch.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span><span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span></div>
+        </div>
+        <section class="panel">
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Severity</th><th>Message</th><th>Fix</th></tr></thead><tbody id="alerts-rows"></tbody></table></div>
+          <p id="alerts-empty" class="empty-state" hidden></p>
+          <p class="source-line" id="alerts-source"></p>
+        </section>
+      </section>
+
+      <section id="screen-reports" class="screen" data-screen="reports" hidden>
+        <div class="screen-head">
+          <div><h2>Reports</h2><p class="screen-sub">Export measurements and run summaries as CSV and Markdown.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span><span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span></div>
+        </div>
+        <section class="panel">
+          <div class="button-row">
+            <button id="report-export-md" class="button" type="button" data-write="true">Export Markdown</button>
+            <button id="report-export-csv" class="button" type="button" data-write="true">Export CSV</button>
+          </div>
+          <p id="report-msg" class="control-message" role="status" aria-live="polite"></p>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Path</th><th>Format</th></tr></thead><tbody id="reports-rows"></tbody></table></div>
+          <p class="source-line" id="reports-source"></p>
+        </section>
+      </section>
+
+      <section id="screen-settings" class="screen" data-screen="settings" hidden>
+        <div class="screen-head">
+          <div><h2>Settings</h2><p class="screen-sub">Retention, thresholds, reward weights, token status, read-only toggle.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span><span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span></div>
+        </div>
+        <section class="panel">
+          <div class="table-wrap"><table class="data-table"><tbody id="settings-rows"></tbody></table></div>
+          <p class="source-line" id="settings-source"></p>
+        </section>
+      </section>
+
+      <section id="screen-help" class="screen" data-screen="help" hidden>
+        <div class="screen-head">
+          <div><h2>Help</h2><p class="screen-sub">Glossary and known limitations.</p></div>
+          <div class="screen-badges"><span class="badge env-badge" data-env>environment: …</span><span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span></div>
+        </div>
+        <section class="panel">
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Term</th><th>Plain language</th></tr></thead><tbody id="help-glossary"></tbody></table></div>
+        </section>
+        <section class="panel">
+          <h3>Known limitations</h3>
+          <ul id="help-limitations"></ul>
+        </section>
+      </section>
+
+      <!-- toast container -->
+      <div id="toast-container" class="toast-container" aria-live="polite"></div>
     </main>
   </div>
 

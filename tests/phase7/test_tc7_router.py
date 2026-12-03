@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from phase3_router.providers.base import ProviderResult
-from phase3_router.router import Router
+from edgegrip.providers.base import ProviderResult
+from edgegrip.routing.router import Router
 
 
 @dataclass
@@ -113,7 +113,7 @@ def test_tc7_6_403_is_classified_as_auth_failure():
 
 def test_tc7_6_429_backs_off_then_fails_over(monkeypatch):
     sleeps: list[float] = []
-    monkeypatch.setattr("phase3_router.router.time.sleep", sleeps.append)
+    monkeypatch.setattr("edgegrip.routing.router.time.sleep", sleeps.append)
 
     limited = FakeProvider(
         "limited",

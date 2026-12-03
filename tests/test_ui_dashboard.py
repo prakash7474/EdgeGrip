@@ -335,8 +335,8 @@ def test_ui_playwright_screenshot_optional(demo_server, tmp_path):
         except Exception as exc:  # pragma: no cover - browser binary missing
             pytest.skip(f"playwright browser unavailable: {exc.__class__.__name__}")
         page = browser.new_page(viewport={"width": 1440, "height": 1100})
-        page.goto(demo_server, wait_until="networkidle")
-        page.wait_for_selector("#providers .provider")
+        page.goto(demo_server, wait_until="domcontentloaded")
+        page.wait_for_selector("#checklist .check", timeout=15000)
         page.screenshot(path=str(tmp_path / "dashboard.png"), full_page=True)
         assert DEMO_BANNER in page.locator("#demo-banner").inner_text()
         browser.close()

@@ -7,6 +7,7 @@
   const ROUTES = [
     "home", "providers", "models", "decisions",
     "tree", "savings", "routing", "runs", "evidence",
+    "alerts", "reports", "settings", "help",
   ];
   const state = {
     token: sessionStorage.getItem(TOKEN_KEY) || "",
@@ -214,6 +215,15 @@
       else if (route === "providers") await loadProviders();
       else if (route === "models") await loadModels();
       else if (route === "decisions") await loadDecisions();
+      else if (route === "tree") await loadTree();
+      else if (route === "savings") await loadSavings();
+      else if (route === "routing") await loadRouting();
+      else if (route === "runs") await loadRuns();
+      else if (route === "evidence") await loadEvidence();
+      else if (route === "alerts") await loadAlerts();
+      else if (route === "reports") await loadReports();
+      else if (route === "settings") await loadSettings();
+      else if (route === "help") await loadHelp();
       setConnection(`updated ${formatTime(new Date().toISOString())}`);
     } catch (error) {
       if (error.message !== "API token required") {
@@ -1045,13 +1055,267 @@
   const labelSelected = async (outcome) => {
     if (!state.selected) return;
     const taskId = state.selected.task_id;
+    const previous = state.selected.outcome || "unknown";
     try {
       const result = await postJson(`/api/decisions/${encodeURIComponent(taskId)}/outcome`, { outcome });
       $("drawer-message").textContent = `${taskId}: ${result.rows_updated} row(s) labelled ${outcome}.`;
+      toast(`Labelled ${taskId} as ${outcome}.`, "ok");
+      // undo button
+      const container = $("toast-container");
+      const undo = document.createElement("button");
+      undo.className = "toast toast-undo";
+      undo.textContent = "Undo";
+      undo.type = "button";
+      container.appendChild(undo);
+      const timer = setTimeout(() => undo.remove(), 5000);
+      undo.onclick = async () => {
+        clearTimeout(timer);
+        undo.remove();
+        try {
+          await postJson(`/api/decisions/${encodeURIComponent(taskId)}/outcome`, { outcome: previous });
+          toast(`Undid label for ${taskId}.`, "ok");
+          await loadDecisions();
+          if (state.home) await loadHome();
+        } catch (e) { toast(`Undo failed: ${e.message}`, "error"); }
+      };
       await loadDecisions();
       if (state.home) await loadHome();
     } catch (error) {
       $("drawer-message").textContent = `Label failed: ${error.message}`;
+      toast(`Label failed: ${error.message}`, "error");
+    }
+  };
+
+  // -------------------------------------------------------------- milestone 3/4 screens
+  const toast = (text, kind = "") => {
+    const container = $("toast-container");
+    if (!container) return;
+    const el = document.createElement("div");
+    el.className = `toast${kind ? ` toast-${kind}` : ""}`;
+    el.textContent = text;
+    el.setAttribute("role", "status");
+    container.appendChild(el);
+    setTimeout(() => { el.classList.add("toast-hide"); setTimeout(() => el.remove(), 300); }, 2500);
+  };
+
+  const loadTree = async () => {
+    const data = await api("/api/tree");
+    const rows = $("tree-rows");
+    rows.replaceChildren();
+    $("tree-source").textContent = data.insufficient_data ? `${data.reason} Next step: ${data.next_step}` : `source: ${data.source}`;
+    $("tree-mode-status").textContent = `mode: ${data.mode || "off"} · audit rate ${data.audit_rate ?? "insufficient data"}`;
+    $("tree-coverage").textContent = data.coverage !== null && data.coverage !== undefined ? `coverage ${Math.round(data.coverage * 100)}%` : "insufficient data";
+    $("tree-drift").textContent = data.drift_detail || "insufficient data";
+    const list = (data.rules || []).concat((data.leaves || []).map((l) => ({ rule: "leaf " + l.leaf_id, support: l.support, confidence: l.confidence, action: l.action })));
+    if (!list.length) {
+      $("tree-empty").hidden = false;
+      $("tree-empty").textContent = data.insufficient_data ? `insufficient data — ${data.reason} Next step: ${data.next_step}` : "No rules yet.";
+      return;
+    }
+    $("tree-empty").hidden = true;
+    for (const r of list) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", r.rule || "—");
+      addText(tr, "td", r.support === undefined || r.support === null ? "insufficient data" : String(r.support));
+      addText(tr, "td", r.confidence === undefined || r.confidence === null ? "insufficient data" : formatNumber(r.confidence, 3));
+      addText(tr, "td", r.action || "—");
+      rows.appendChild(tr);
+    }
+    document.querySelectorAll("[data-tree-mode]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const mode = btn.dataset.treeMode;
+        if (mode === "live") {
+          if (!(await showConfirm("Switch decision tree to LIVE? It will start acting on predictions."))) return;
+        }
+        try {
+          const res = await postJson("/api/tree/mode", { mode, confirm: mode === "live" });
+          toast(`Tree mode: ${res.mode}`, "ok");
+          await loadTree();
+        } catch (e) { toast(`Mode change failed: ${e.message}`, "error"); }
+      }, { once: true });
+    });
+    $("tree-retrain").onclick = async () => {
+      try {
+        const res = await postJson("/api/tree/retrain", {});
+        toast(`Retrained: accuracy ${res.accuracy ?? "n/a"}`, "ok");
+        await loadTree();
+      } catch (e) { toast(`Retrain failed: ${e.message}`, "error"); }
+    };
+  };
+
+  const loadSavings = async () => {
+    const data = await api("/api/savings");
+    const rows = $("savings-rows");
+    rows.replaceChildren();
+    $("savings-source").textContent = data.insufficient_data ? `${data.reason} Next step: ${data.next_step}` : `source: ${data.source}`;
+    if (data.insufficient_data) {
+      $("savings-empty").hidden = false;
+      $("savings-empty").textContent = `insufficient data — ${data.reason} Next step: ${data.next_step}`;
+      return;
+    }
+    $("savings-empty").hidden = true;
+    const entries = [
+      ["Tree rows", data.tree_rows], ["Agent rows", data.agent_rows], ["Rule rows", data.rule_rows],
+      ["Tokens saved", data.tokens_saved], ["Cost saved", data.cost_saved],
+      ["Audit cost", data.audit_cost], ["Net savings", data.net_savings],
+    ];
+    for (const [label, value] of entries) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", label);
+      addText(tr, "td", value === null || value === undefined ? "insufficient data" : String(value));
+      rows.appendChild(tr);
+    }
+  };
+
+  const loadRouting = async () => {
+    const data = await api("/api/routing");
+    const ewma = $("routing-ewma");
+    ewma.replaceChildren();
+    for (const p of data.ewma || []) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", p.provider);
+      addText(tr, "td", p.ewma_ms === null || p.ewma_ms === undefined ? "insufficient data" : `${formatNumber(p.ewma_ms, 1)} ms`);
+      addText(tr, "td", p.circuit || "unknown");
+      ewma.appendChild(tr);
+    }
+    $("routing-ab").textContent = `A/B: ${data.ab_switch ? "on" : "off"}`;
+    $("routing-weights").textContent = data.weights && Object.keys(data.weights).length ? `Weights: ${JSON.stringify(data.weights)}` : "insufficient data: no weights";
+    $("routing-replay").textContent = data.replay ? `Replay: ${data.replay.win_rate ?? "insufficient data"} win rate. ${data.replay.bias_caveat}` : "";
+    $("routing-source").textContent = data.insufficient_data ? `${data.reason} Next step: ${data.next_step}` : `source: ${data.source}`;
+    $("routing-ab-toggle").onclick = async () => {
+      try {
+        const cur = data.ab_switch;
+        const res = await postJson("/api/routing/ab", { enabled: !cur });
+        toast(`A/B ${res.enabled ? "enabled" : "disabled"}`, "ok");
+        await loadRouting();
+      } catch (e) { toast(`Toggle failed: ${e.message}`, "error"); }
+    };
+  };
+
+  const loadRuns = async () => {
+    const data = await api("/api/runs");
+    const h = $("runs-history");
+    h.replaceChildren();
+    $("runs-empty").hidden = (data.runs || []).length > 0;
+    for (const r of data.runs || []) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", r.run_id);
+      addText(tr, "td", r.status);
+      addText(tr, "td", r.path || "—");
+      h.appendChild(tr);
+    }
+    const d = $("runs-drill");
+    d.replaceChildren();
+    for (const s of data.fault_drill || []) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", s.step);
+      addText(tr, "td", s.status);
+      addText(tr, "td", s.detail || "—");
+      d.appendChild(tr);
+    }
+  };
+
+  const loadEvidence = async () => {
+    const data = await api("/api/evidence");
+    const rows = $("evidence-rows");
+    rows.replaceChildren();
+    $("evidence-source").textContent = data.insufficient_data ? `${data.reason} Next step: ${data.next_step}` : `source: ${data.source}`;
+    $("evidence-empty").hidden = (data.phases || []).length > 0;
+    for (const p of data.phases || []) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", p.phase);
+      addText(tr, "td", p.verified ? "verified" : "unverified");
+      addText(tr, "td", p.note || "—");
+      rows.appendChild(tr);
+    }
+  };
+
+  const loadAlerts = async () => {
+    const data = await api("/api/alerts");
+    const rows = $("alerts-rows");
+    rows.replaceChildren();
+    $("alerts-source").textContent = `source: ${data.source}`;
+    $("alerts-empty").hidden = (data.alerts || []).length > 0;
+    for (const a of data.alerts || []) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", a.severity);
+      addText(tr, "td", a.message);
+      const td = document.createElement("td");
+      const link = document.createElement("a");
+      link.href = a.fix_screen;
+      link.textContent = a.fix_label;
+      td.appendChild(link);
+      tr.appendChild(td);
+      rows.appendChild(tr);
+    }
+  };
+
+  const loadReports = async () => {
+    const data = await api("/api/reports");
+    const rows = $("reports-rows");
+    rows.replaceChildren();
+    $("reports-source").textContent = `source: ${data.source}`;
+    for (const r of data.reports || []) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", r.name);
+      addText(tr, "td", r.path);
+      addText(tr, "td", r.format);
+      rows.appendChild(tr);
+    }
+    const exportReport = async (fmt) => {
+      try {
+        const res = await postJson("/api/reports/export", { format: fmt });
+        $("report-msg").textContent = `Exported ${res.path || fmt}`;
+        $("report-msg").className = "control-message ok";
+        toast(`Report exported: ${res.path || fmt}`, "ok");
+        await loadReports();
+      } catch (e) {
+        $("report-msg").textContent = `Export failed: ${e.message}`;
+        $("report-msg").className = "control-message error";
+      }
+    };
+    $("report-export-md").onclick = () => exportReport("md");
+    $("report-export-csv").onclick = () => exportReport("csv");
+  };
+
+  const loadSettings = async () => {
+    const data = await api("/api/settings");
+    const rows = $("settings-rows");
+    rows.replaceChildren();
+    $("settings-source").textContent = `source: ${data.source}`;
+    const entries = [
+      ["Retention (days)", data.retention_days],
+      ["Thumbnail retention (days)", data.thumbnail_retention_days],
+      ["Audit rate", data.audit_rate],
+      ["Tree mode", data.tree_mode],
+      ["Reward weights", JSON.stringify(data.reward_weights)],
+      ["Read-only", data.read_only],
+      ["Token status", data.token_status],
+    ];
+    for (const [label, value] of entries) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", label);
+      addText(tr, "td", value === null || value === undefined ? "insufficient data" : String(value));
+      rows.appendChild(tr);
+    }
+  };
+
+  const loadHelp = async () => {
+    const data = await api("/api/help");
+    const g = $("help-glossary");
+    g.replaceChildren();
+    for (const item of data.glossary || []) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", item.term);
+      addText(tr, "td", item.plain);
+      g.appendChild(tr);
+    }
+    const l = $("help-limitations");
+    l.replaceChildren();
+    for (const lim of data.limitations || []) {
+      const li = document.createElement("li");
+      li.textContent = lim;
+      l.appendChild(li);
     }
   };
 
@@ -1224,6 +1488,11 @@
       $("auth-token").value = "";
     });
     $("auth-button").addEventListener("click", showAuth);
+    $("theme-toggle").addEventListener("click", () => {
+      document.documentElement.classList.toggle("light");
+      try { localStorage.setItem("eg-theme", document.documentElement.classList.contains("light") ? "light" : "dark"); } catch (e) {}
+    });
+    try { if (localStorage.getItem("eg-theme") === "light") document.documentElement.classList.add("light"); } catch (e) {}
 
     window.addEventListener("hashchange", showRoute);
     window.addEventListener("resize", () => {
@@ -1247,7 +1516,7 @@
   const startConsole = async () => {
     const session = await api("/api/session");
     applySession(session);
-    await loadRoute(currentRoute());
+    showRoute();
     if (!state.started) {
       state.started = true;
       setInterval(poll, 4000);

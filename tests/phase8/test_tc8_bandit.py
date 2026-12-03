@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from routing.bandit import (
+from edgegrip.routing.bandit import (
     REWARD_UNITS,
     BanditConfig,
     BanditRouter,

@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from phase2_reliability.config import load_settings
-from phase2_reliability.outbox import Outbox
-from phase2_reliability.publisher import Publisher
-from phase2_reliability.worker import Worker
-from phase1_pipeline.capture import FrameGrabber
+from edgegrip.delivery.config import load_settings
+from edgegrip.delivery.outbox import Outbox
+from edgegrip.delivery.publisher import Publisher
+from edgegrip.delivery.worker import Worker
+from edgegrip.capture.camera import FrameGrabber
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent

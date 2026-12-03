@@ -7,7 +7,7 @@ import json
 import pytest
 import yaml
 
-from providers.registry import (
+from edgegrip.providers.registry import (
     RegistryError,
     dump_registry,
     load_registry,
@@ -111,7 +111,7 @@ def test_tc7_1_registry_rejects_duplicate_ids():
 
 
 def test_tc7_1_missing_optional_config_is_an_empty_registry(tmp_path, monkeypatch):
-    import providers.registry as registry_module
+    import edgegrip.providers.registry as registry_module
 
     monkeypatch.delenv("PROVIDERS_CONFIG", raising=False)
     monkeypatch.setattr(registry_module, "DEFAULT_CONFIG_PATH", tmp_path / "absent.yaml")

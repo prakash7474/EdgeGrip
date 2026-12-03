@@ -6,7 +6,7 @@ the code in this repository, not a production deployment guide.
 
 ## Diagram
 
-![Architecture diagram](../architecture-diagram.svg)
+![Architecture diagram](assets/architecture-diagram.svg)
 
 ```mermaid
 flowchart LR
@@ -31,30 +31,30 @@ providers are remote.
 
 ## Data flow
 
-1. **Capture.** `phase1_pipeline/capture.py` takes a frame from a camera or
+1. **Capture.** `edgegrip.capture/capture.py` takes a frame from a camera or
    falls back to the bundled sample images. A `Frame` carries the JPEG bytes,
    a name and its dimensions.
-2. **Outbox.** `phase2_reliability/outbox.py` inserts a row with state
+2. **Outbox.** `edgegrip.delivery/outbox.py` inserts a row with state
    `pending` before any network call. The row includes a UUID4 `task_id`
    (also the message ID), the encoded frame, an attempt number, the frame
    timestamp and a deadline.
-3. **Publish.** `phase2_reliability/publisher.py` publishes the message over
+3. **Publish.** `edgegrip.delivery/publisher.py` publishes the message over
    MQTT QoS 1 and moves the row to `sent`. It subscribes to the ACK topic and
    moves the row to `acked` only when the worker acknowledges it. Unacked rows
    are resent oldest-first with exponential backoff (1 s, 2 s, 4 s, capped at
    30 s).
 4. **Broker.** Mosquitto delivers the message to the worker. QoS 1 permits
    duplicates, so the worker must tolerate redelivery.
-5. **Worker dedup.** `phase2_reliability/worker.py` records `task_id` in
+5. **Worker dedup.** `edgegrip.delivery/worker.py` records `task_id` in
    `processed_ids`. A duplicate is acknowledged again but not processed again.
-6. **Routing.** `phase3_router/router.py` selects exactly one healthy provider,
+6. **Routing.** `edgegrip.routing/router.py` selects exactly one healthy provider,
    calls it sequentially, and fails over only if the attempt fails. Provider
    responses must echo the `task_id`; a mismatch is rejected and recorded.
 7. **Claim.** The worker writes the decision to `results` with
    `INSERT … ON CONFLICT DO NOTHING`. The first valid writer wins; later
    responses are written to `discarded` with a reason (`duplicate`, `late`,
    `mismatch`).
-8. **Decision gate.** `phase4_conflict/store.py` applies a decision only if it
+8. **Decision gate.** `edgegrip.conflict/store.py` applies a decision only if it
    is not already in `applied_ids`, the deadline has not passed, and no newer
    frame has already been decided.
 9. **Actuation.** `actuator/grip.py` maps `(label, score)` through a
@@ -209,10 +209,10 @@ outcomes.
 
 | Path | Responsibility |
 |---|---|
-| `phase1_pipeline/` | capture, HTTP client, benchmark and configuration |
-| `phase2_reliability/` | outbox, publisher, worker, message format |
-| `phase3_router/` | health checks, circuit breaker, EWMA preference, failover, providers |
-| `phase4_conflict/` | task context, result claims, discard log, decision gate |
+| `edgegrip.capture/` | capture, HTTP client, benchmark and configuration |
+| `edgegrip.delivery/` | outbox, publisher, worker, message format |
+| `edgegrip.routing/` | health checks, circuit breaker, EWMA preference, failover, providers |
+| `edgegrip.conflict/` | task context, result claims, discard log, decision gate |
 | `actuator/` | actuator interface, policy, actuation log, serial protocol, fake device |
 | `mock_server/` | deterministic HTTP inference mock used by tests |
 | `real_server/` | optional detection/classification endpoint with token auth |
@@ -220,7 +220,7 @@ outcomes.
 | `training/` | Phase 6 fine-tuning, locked-test evaluation and model card |
 | `config/` | Phase 6 training config and classification policy example |
 | `ui/` | Phase 7 FastAPI dashboard, demo/live sources and static page |
-| `phase3_router/telemetry.py` | opt-in, non-blocking JSONL provider telemetry for the dashboard |
+| `edgegrip.routing/telemetry.py` | opt-in, non-blocking JSONL provider telemetry for the dashboard |
 | `models/registry.py` | pinned manifests, SHA-256 verification, safetensors-only loading, health and rollback |
 | `decisions/log.py` | SQLite decision log, hash-only frames, thumbnail/row retention |
 | `decisions/agent.py` | pluggable agent interface and deterministic fake agent |

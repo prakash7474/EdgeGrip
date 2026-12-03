@@ -14,14 +14,14 @@ import requests
 import threading
 import uvicorn
 
-from phase1_pipeline.capture import FrameGrabber
-from phase2_reliability.config import load_settings
-from phase2_reliability.outbox import Outbox
-from phase2_reliability.publisher import Publisher
-from phase2_reliability.worker import Worker
-from phase3_router import Router, HTTPProvider
-from phase3_router.providers import mock_provider_a, mock_provider_b
-from phase3_router.config import get_recheck_interval_sec
+from edgegrip.capture.camera import FrameGrabber
+from edgegrip.delivery.config import load_settings
+from edgegrip.delivery.outbox import Outbox
+from edgegrip.delivery.publisher import Publisher
+from edgegrip.delivery.worker import Worker
+from edgegrip.routing import Router, HTTPProvider
+from edgegrip.providers import mock_provider_a, mock_provider_b
+from edgegrip.routing.config import get_recheck_interval_sec
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 ROBOTIC_HAND = PROJECT_ROOT

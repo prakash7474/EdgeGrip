@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from providers.auth import (
+from edgegrip.providers.auth import (
     AuthError,
     AzureEntra,
     AzureKey,

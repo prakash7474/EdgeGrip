@@ -26,16 +26,16 @@ import re
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response as FastAPIResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from decisions.log import DECIDERS, OUTCOMES
-from models.registry import ModelRegistryError
-from providers.manager import ProviderManager
-from providers.registry import RegistryError
+from edgegrip.decisions.log import DECIDERS, OUTCOMES
+from edgegrip.models.registry import ModelRegistryError
+from edgegrip.providers.manager import ProviderManager
+from edgegrip.providers.registry import RegistryError
 from ui.console import (
     DEMO_BANNER,
     DemoConsole,
@@ -135,6 +135,17 @@ class OutcomeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     outcome: Literal["success", "fail", "unknown"]
+
+
+class SettingsUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    retention_days: float | None = Field(None, ge=1, le=3650)
+    thumbnail_retention_days: float | None = Field(None, ge=1, le=365)
+    audit_rate: float | None = Field(None, ge=0.0, le=1.0)
+    tree_mode: str | None = Field(None, pattern="^(off|shadow|live)$")
+    reward_weights: dict[str, float] | None = None
+    read_only: bool | None = None
 
 
 def _index_html(demo: bool, csrf_token: str) -> str:
@@ -406,6 +417,85 @@ def create_app(
             raise HTTPException(status_code=404, detail="task not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # ----------------------------------------------------------- Phase 9 M3/M4
+    @app.get("/api/tree")
+    def tree() -> dict[str, Any]:
+        return console.tree()
+
+    @app.post("/api/tree/mode")
+    def tree_mode(body: dict[str, Any]) -> dict[str, Any]:
+        mode = str(body.get("mode") or "")
+        if mode not in {"off", "shadow", "live"}:
+            raise HTTPException(status_code=400, detail="mode must be off, shadow or live")
+        confirm = bool(body.get("confirm"))
+        if mode == "live" and not confirm:
+            raise HTTPException(status_code=400, detail="confirmation is required to switch to live")
+        try:
+            return console.set_tree_mode(mode, confirm=confirm)
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/tree/retrain")
+    def tree_retrain() -> dict[str, Any]:
+        try:
+            return console.retrain_tree()
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/savings")
+    def savings() -> dict[str, Any]:
+        return console.savings()
+
+    @app.get("/api/routing")
+    def routing() -> dict[str, Any]:
+        return console.routing()
+
+    @app.post("/api/routing/ab")
+    def routing_ab(body: dict[str, Any]) -> dict[str, Any]:
+        enabled = bool(body.get("enabled"))
+        return console.set_ab(enabled)
+
+    @app.get("/api/runs")
+    def runs_history() -> dict[str, Any]:
+        return console.runs_history()
+
+    @app.get("/api/evidence")
+    def evidence() -> dict[str, Any]:
+        return console.evidence()
+
+    @app.get("/api/alerts")
+    def alerts() -> dict[str, Any]:
+        return console.alerts()
+
+    @app.get("/api/reports")
+    def reports() -> dict[str, Any]:
+        return console.reports()
+
+    @app.post("/api/reports/export")
+    def reports_export(body: dict[str, Any]) -> dict[str, Any]:
+        fmt = str(body.get("format") or "md")
+        if fmt not in {"csv", "md"}:
+            raise HTTPException(status_code=400, detail="format must be csv or md")
+        try:
+            return console.export_report(fmt, body.get("label"))
+        except (ValueError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/settings")
+    def settings_get() -> dict[str, Any]:
+        return console.settings()
+
+    @app.put("/api/settings")
+    def settings_put(body: SettingsUpdateRequest) -> dict[str, Any]:
+        try:
+            return console.update_settings(body.model_dump(exclude_none=True))
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/help")
+    def help_page() -> dict[str, Any]:
+        return console.help()
 
     # --------------------------------------------------------- phase 7/8 data
     @app.get("/api/state")

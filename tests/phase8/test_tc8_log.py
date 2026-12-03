@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from decisions.log import DecisionLog, image_sha256
+from edgegrip.decisions.log import DecisionLog, image_sha256
 from tests.phase8.helpers import jpeg_bytes
 
 

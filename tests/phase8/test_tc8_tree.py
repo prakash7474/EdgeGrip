@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pytest
 
-import decisions.tree as tree_module
-from actuator.grip import ActuationGrip
-from actuator.log import ActuationLog
-from actuator.policy import Policy
-from actuator.stub import StubActuator
-from decisions.agent import AgentDecision, DeterministicFakeAgent
-from decisions.log import DecisionLog
-from decisions.tree import (
+import edgegrip.decisions.tree as tree_module
+from edgegrip.actuator.grip import ActuationGrip
+from edgegrip.actuator.log import ActuationLog
+from edgegrip.actuator.policy import Policy
+from edgegrip.actuator.stub import StubActuator
+from edgegrip.decisions.agent import AgentDecision, DeterministicFakeAgent
+from edgegrip.decisions.log import DecisionLog
+from edgegrip.decisions.tree import (
     CascadeRouter,
     TrainedTree,
     TreeConfig,
@@ -23,8 +23,8 @@ from decisions.tree import (
     retrain_tree,
     train_tree,
 )
-from models.registry import UnsafeModelFormat
-from phase4_conflict.store import DecisionGate
+from edgegrip.models.registry import UnsafeModelFormat
+from edgegrip.conflict.store import DecisionGate
 from tests.phase8.helpers import ambiguous_rows, tree_rows
 
 FEATURES = ("score", "area_px")

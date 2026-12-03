@@ -13,7 +13,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from models.registry import file_sha256
+from edgegrip.models.registry import file_sha256
 
 MODEL_ID = "gripper-classifier"
 
@@ -157,7 +157,7 @@ class RouterFakeProvider:
         return True
 
     def predict(self, jpeg_bytes, task_context=None, timeout=None):
-        from phase3_router.providers.base import ProviderResult
+        from edgegrip.providers.base import ProviderResult
 
         self.calls += 1
         return ProviderResult(

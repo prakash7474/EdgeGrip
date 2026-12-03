@@ -6,9 +6,9 @@ import threading
 import time
 import uvicorn
 
-from phase1_pipeline.capture import FrameGrabber
-from phase3_router import Router, HTTPProvider
-from phase3_router.providers import mock_provider_a, mock_provider_b
+from edgegrip.capture.camera import FrameGrabber
+from edgegrip.routing import Router, HTTPProvider
+from edgegrip.providers import mock_provider_a, mock_provider_b
 
 
 def free_port():

@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from providers.manager import ProviderManager
+from edgegrip.providers.manager import ProviderManager
 from tests.phase7.helpers import serve_app, serve_fake_provider
 from ui.server import create_app
 

@@ -12,9 +12,9 @@ import cv2
 import numpy as np
 import pytest
 
-from phase1_pipeline import capture as capture_module
-from phase1_pipeline.capture import CaptureError, FrameGrabber
-from phase1_pipeline.client import CloudClient
+from edgegrip.capture import camera as capture_module
+from edgegrip.capture.camera import CaptureError, FrameGrabber
+from edgegrip.inference.client import CloudClient
 
 LATENCY_BUDGET_MS = 5000.0
 

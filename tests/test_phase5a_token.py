@@ -13,10 +13,10 @@ from pathlib import Path
 import pytest
 import uvicorn
 
-from phase1_pipeline.capture import FrameGrabber
-from phase1_pipeline.client import CloudClient
-from phase3_router.providers.http_provider import HTTPProvider
-from real_server.app import create_app
+from edgegrip.capture.camera import FrameGrabber
+from edgegrip.inference.client import CloudClient
+from edgegrip.providers.http_provider import HTTPProvider
+from edgegrip.inference.real_server.app import create_app
 
 TOKEN = "phase5a-test-token-not-a-real-secret"
 IMAGES_DIR = Path(__file__).resolve().parent.parent / "images"

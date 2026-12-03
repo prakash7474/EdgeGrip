@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from phase1_pipeline.benchmark import run_benchmark
-from phase1_pipeline.capture import FrameGrabber
-from phase1_pipeline.client import (
+from edgegrip.benchmark import run_benchmark
+from edgegrip.capture.camera import FrameGrabber
+from edgegrip.inference.client import (
     ERROR_CONNECTION,
     ERROR_HTTP,
     ERROR_TIMEOUT,

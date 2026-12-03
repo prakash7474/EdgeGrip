@@ -1,7 +1,7 @@
 # Phase 5a — deploying `real_server` for a live cloud test
 
 This guide stands up one or two small **CPU** VMs that run the real RT-DETR
-inference container, then points `live_run.py` at them. It covers Google Cloud
+inference container, then points `edgegrip.runtime.live_run.py` at them. It covers Google Cloud
 and Azure, firewall restricted to your own IP, budget alerts, and full teardown.
 
 > ## ⚠️ Plain HTTP only
@@ -23,7 +23,7 @@ and Azure, firewall restricted to your own IP, budget alerts, and full teardown.
 ```
 edge laptop                         provider VMs (GCP/Azure, CPU)
 ┌─────────────────────────┐         ┌──────────────────────────┐
-│ live_run.py             │  HTTP   │ real_server container A  │
+│ edgegrip.runtime.live_run.py             │  HTTP   │ real_server container A  │
 │  camera -> outbox ->    │────────▶│  :8001 /predict          │
 │  MQTT -> worker ->      │         └──────────────────────────┘
 │  router -> providers    │  HTTP   ┌──────────────────────────┐
@@ -366,7 +366,7 @@ docker compose up -d                 # local Mosquitto only
 export API_TOKEN='the-same-token-you-put-on-the-VMs'
 export ROUTER_ENDPOINTS="http://${VM_A_IP}:8001/predict,http://${VM_B_IP}:8001/predict"
 
-python live_run.py \
+python edgegrip.runtime.live_run.py \
   --duration 120 \
   --fps 2 \
   --deadline-ms 8000 \
@@ -412,7 +412,7 @@ Its CSV (`logs/fault_drill_<UTC>.csv`) uses the same epoch clock as
 | `/predict` returns 503 | `API_TOKEN` was not passed to the container |
 | Container exits with OOM | VM too small; use 8–16 GB RAM |
 | First request very slow | Cold model; `PRELOAD_MODEL=1` and the warm-up reduce this |
-| `live_run.py` cannot reach broker | `docker compose up -d` was not run, or `MQTT_BROKER_HOST` is wrong |
+| `edgegrip.runtime.live_run.py` cannot reach broker | `docker compose up -d` was not run, or `MQTT_BROKER_HOST` is wrong |
 
 ## What this setup does not prove
 

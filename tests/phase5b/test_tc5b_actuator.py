@@ -38,7 +38,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from actuator import (
+from edgegrip.actuator import (
     ActuationGrip,
     ActuationLog,
     Actuator,
@@ -53,13 +53,13 @@ from actuator import (
     load_policy,
     parse_frame,
 )
-from actuator.protocol import ProtocolError, checksum_for
-from phase1_pipeline.capture import load_sample_frame
-from phase2_reliability.common import Message
-from phase2_reliability.config import load_settings
-from phase2_reliability.worker import Worker
-from phase3_router import HTTPProvider, Router
-from phase4_conflict import ConflictStore, DecisionGate
+from edgegrip.actuator.protocol import ProtocolError, checksum_for
+from edgegrip.capture.camera import load_sample_frame
+from edgegrip.delivery.message import Message
+from edgegrip.delivery.config import load_settings
+from edgegrip.delivery.worker import Worker
+from edgegrip.routing import HTTPProvider, Router
+from edgegrip.conflict import ConflictStore, DecisionGate
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 IMAGES_DIR = PROJECT_ROOT / "images"
@@ -153,7 +153,7 @@ def test_tc5b_1_actuator_interface_and_stub_logs_all_commands(caplog):
     with pytest.raises(TypeError):
         Actuator()  # abstract methods make the interface non-instantiable
 
-    caplog.set_level(logging.INFO, logger="actuator.stub")
+    caplog.set_level(logging.INFO, logger="edgegrip.actuator.stub")
     stub = StubActuator()
     results = [
         stub.grip(speed=30),
@@ -230,7 +230,7 @@ def test_tc5b_2_policy_loads_from_json_file(tmp_path, monkeypatch):
     assert load_policy().decide("banana", 0.9).action == "move_to"
 
     # The committed example file must stay loadable and map "part" like the default.
-    example = Policy.from_file(PROJECT_ROOT / "actuator" / "policy.example.json")
+    example = Policy.from_file(PROJECT_ROOT / "src" / "edgegrip" / "actuator" / "policy.example.json")
     assert example.decide("part", 0.99).action == "grip"
 
 

@@ -14,8 +14,8 @@ import sys
 import time
 from pathlib import Path
 
-from phase2_reliability.common import Message
-from phase2_reliability.outbox import Outbox
+from edgegrip.delivery.message import Message
+from edgegrip.delivery.outbox import Outbox
 
 
 def main() -> None:

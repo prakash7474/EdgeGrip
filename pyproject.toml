@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "edgegrip"
+version = "0.1.0"
+description = "EdgeGrip affordable AI-powered robotic system"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+markers = [
+    "real_model: tests that require the real inference server with large models (set RUN_REAL_MODEL=1)",
+    "pybullet: optional simulation tests that require the pybullet package",
+]
+addopts = "-ra"

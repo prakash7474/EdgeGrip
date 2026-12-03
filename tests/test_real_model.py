@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 import requests
 
-from phase1_pipeline.capture import FrameGrabber
-from phase1_pipeline.client import CloudClient
+from edgegrip.capture.camera import FrameGrabber
+from edgegrip.inference.client import CloudClient
 
 pytestmark = pytest.mark.real_model
 

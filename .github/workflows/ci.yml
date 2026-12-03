@@ -38,8 +38,8 @@ jobs:
 
       - name: Start mock inference server
         run: |
-          python -m mock_server --port 8000 &
-          echo $! > /tmp/mock_server.pid
+          python -m edgegrip.inference.mock_server --port 8000 &
+          echo $! > /tmp/edgegrip.inference.mock_server.pid
           for attempt in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8000/health > /dev/null; then
               echo "mock server ready"
@@ -60,6 +60,6 @@ jobs:
       - name: Stop mock server
         if: always()
         run: |
-          if [ -f /tmp/mock_server.pid ]; then
-            kill "$(cat /tmp/mock_server.pid)" || true
+          if [ -f /tmp/edgegrip.inference.mock_server.pid ]; then
+            kill "$(cat /tmp/edgegrip.inference.mock_server.pid)" || true
           fi

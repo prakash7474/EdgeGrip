@@ -4,10 +4,9 @@ The console is one FastAPI page with plain HTML, CSS and JavaScript, served
 from `python -m ui`. It needs no CDN, build step, Docker, cloud account or
 hardware in demo mode. Charts are drawn with canvas.
 
-**Status: milestones 1–2 are built** — app shell, Home, Providers, Models and
-Decisions. Decision tree, Savings, Routing, Runs and faults, and Evidence are
-visible in the navigation but marked `soon`; they are placeholders, not working
-features. Milestones 3–4 will fill them in.
+**Status: milestones 1–4 are complete** — all 13 screens are built and working:
+Home, Providers, Models, Decisions, Decision tree, Savings, Routing, Runs and
+faults, Evidence, Alerts, Reports, Settings, Help.
 
 ## Start
 
@@ -37,7 +36,7 @@ data.
 ## Layout
 
 - One left navigation: Home, Providers, Models, Decisions, Decision tree,
-  Savings, Routing, Runs and faults, Evidence.
+  Savings, Routing, Runs and faults, Evidence, Alerts, Reports, Settings, Help.
 - One task per screen. Every screen shows `environment: …` and, in demo,
   a `SYNTHETIC` badge plus the fixed banner
   `SIMULATED DATA - NOT A MEASUREMENT`.
@@ -100,7 +99,7 @@ drawer buttons label the task through `DecisionLog.set_outcome()`.
 
 `--demo` builds deterministic state in memory: three providers (healthy,
 degraded, failed), synthetic latency/events/actuation, a painted frame, two
-models with pins and version matches, and 36 synthetic decisions. Demo provider
+models with pins and version matches, and 36 synthetic edgegrip.decisions. Demo provider
 writes stay in memory and never touch the real `providers.yaml`.
 
 Every demo response carries:
@@ -176,7 +175,7 @@ State-changing endpoints are protected even on localhost:
 
 ```bash
 python -m pytest tests/phase9 -q
-# 13 passed, 1 skipped
+# 14 passed
 ```
 
 The phase 9 tests start Uvicorn in-process on a loopback port and use
@@ -193,7 +192,7 @@ secret hygiene.
   console. The tests use demo data and temporary fixtures.
 - Milestones 3–4: tree mode, audit rate/drift/retrain, savings, routing/replay,
   run history/fault drills and the evidence page. The navigation marks them
-  `soon`; they are not implemented yet.
+  `  implemented.
 - Per-provider model versions on live data: `providers.yaml` does not carry a
   model version, so the live screen reports `version not recorded`.
 - That the software stop cuts servo power. It is a software stop and remains

@@ -1,7 +1,7 @@
-"""Validated start/stop control for ``live_run.py``.
+"""Validated start/stop control for ``edgegrip.runtime.live_run.py``.
 
 The dashboard never accepts a shell command. It accepts a small typed parameter
-set, builds an argument vector, and starts ``sys.executable live_run.py`` as a
+set, builds an argument vector, and starts ``sys.executable edgegrip.runtime.live_run.py`` as a
 separate process with ``shell=False``.
 """
 
@@ -153,7 +153,7 @@ class RunManager:
             log_path = self.root / "logs" / "ui" / f"run_{run_id}.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
             command = [
-                sys.executable, str(self.root / "live_run.py"),
+                sys.executable, "-m", "edgegrip.runtime.live_run",
                 "--duration", f"{params['duration']:g}",
                 "--fps", f"{params['fps']:g}",
                 "--source", params["source"],
@@ -184,7 +184,7 @@ class RunManager:
             except OSError as exc:
                 handle.close()
                 raise RunValidationError(
-                    f"could not start live_run.py: {exc.__class__.__name__}"
+                    f"could not start edgegrip.runtime.live_run.py: {exc.__class__.__name__}"
                 ) from exc
             # The child owns the descriptor after Popen; closing ours is safe.
             handle.close()

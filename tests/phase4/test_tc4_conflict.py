@@ -55,14 +55,14 @@ import pytest
 import requests
 import uvicorn
 
-from phase1_pipeline.capture import FrameGrabber
-from phase2_reliability.common import Message
-from phase2_reliability.config import load_settings
-from phase2_reliability.outbox import Outbox
-from phase2_reliability.worker import Worker
-from phase3_router import HTTPProvider, Router
-from phase3_router.providers import mock_provider_a, mock_provider_b
-from phase4_conflict import ConflictStore, DecisionGate, TaskContext
+from edgegrip.capture.camera import FrameGrabber
+from edgegrip.delivery.message import Message
+from edgegrip.delivery.config import load_settings
+from edgegrip.delivery.outbox import Outbox
+from edgegrip.delivery.worker import Worker
+from edgegrip.routing import HTTPProvider, Router
+from edgegrip.providers import mock_provider_a, mock_provider_b
+from edgegrip.conflict import ConflictStore, DecisionGate, TaskContext
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 IMAGES_DIR = PROJECT_ROOT / "images"
@@ -479,7 +479,7 @@ Injected provider counters (from mock /control/stats):
 
 Organic observations:
 - late discards not attributable to injected expired deadlines: {organic_late}
-- client-side timeouts are not separately counted by the mock; they appear as failed attempts and, when both providers fail, as safe_default decisions.
+- client-side timeouts are not separately counted by the mock; they appear as failed attempts and, when both providers fail, as safe_default edgegrip.decisions.
 - injected expired deliveries (including duplicates): {injected_expired_deliveries}
 <!-- TC4_8_FULL_WORKER:END -->
 """
@@ -489,7 +489,7 @@ Organic observations:
 # ---------------------------------------------------------------- TC4.9
 
 def test_tc4_9_deadline_derived_attempt_timeout(providers, frame):
-    """Review 2: budget per attempt from remaining deadline / remaining providers."""
+    """Review 2: budget per attempt from remaining deadline / remaining edgegrip.providers."""
     requests.get(f"{providers['ca']}/control/hang?hang=1", timeout=5)
     deadline_sec = 1.5
 

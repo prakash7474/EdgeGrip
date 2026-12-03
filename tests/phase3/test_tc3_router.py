@@ -11,9 +11,9 @@ import requests
 import uvicorn
 import threading
 
-from phase1_pipeline.capture import FrameGrabber
-from phase3_router import Router, HTTPProvider
-from phase3_router.providers import mock_provider_a, mock_provider_b
+from edgegrip.capture.camera import FrameGrabber
+from edgegrip.routing import Router, HTTPProvider
+from edgegrip.providers import mock_provider_a, mock_provider_b
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent

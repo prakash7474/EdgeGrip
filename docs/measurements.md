@@ -119,16 +119,40 @@ Notes: Mock providers created for scripted failures (can be made slow/fail on co
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 <!-- TC3_8_FAILOVER:START -->
 ### TC3.8 worst-case failover time
 
 | Metric | Value |
 |---|---|
-| Worst-case failover time (ms) | 7.811 |
+| Worst-case failover time (ms) | 6.298 |
 | Attempts | 2 |
 | Routed to | mock_b |
 
 <!-- TC3_8_FAILOVER:END -->
+
+
+
+
+
+
+
+
 
 
 
@@ -157,17 +181,17 @@ Bound per run = connect_timeout (1.0s) + read_timeout (2.0s)
 
 | Run | Total ms | Bound ms | A call ms | B call ms (failover) | Connect ms | Breaker check ms | Health ms (off path) |
 |---|---|---|---|---|---|---|---|
-| 1 | 2010.6 | 3306.5 | 2004.1 | 6.5 | 1.91 | 0.0217 | 5.7 |
-| 2 | 2016.8 | 3309.6 | 2007.2 | 9.6 | 0.99 | 0.0052 | 4.3 |
-| 3 | 2022.2 | 3307.5 | 2014.7 | 7.5 | 1.42 | 0.0041 | 3.5 |
-| 4 | 2021.4 | 3319.7 | 2001.7 | 19.7 | 1.17 | 0.0034 | 3.4 |
-| 5 | 2014.0 | 3308.2 | 2005.8 | 8.2 | 1.42 | 0.0043 | 4.2 |
+| 1 | 2016.1 | 3306.6 | 2009.4 | 6.6 | 1.22 | 0.0049 | 19.9 |
+| 2 | 2028.0 | 3320.7 | 2007.3 | 20.7 | 1.39 | 0.0057 | 3.4 |
+| 3 | 2021.6 | 3305.4 | 2016.2 | 5.4 | 0.75 | 0.0022 | 2.6 |
+| 4 | 2018.6 | 3305.7 | 2012.8 | 5.7 | 1.02 | 0.0044 | 4.4 |
+| 5 | 2014.4 | 3306.2 | 2008.1 | 6.2 | 1.03 | 0.0035 | 21.1 |
 
 | Metric | Value |
 |---|---|
-| min total | 2010.6 ms |
-| median total | 2016.8 ms |
-| max total | 2022.2 ms |
+| min total | 2014.4 ms |
+| median total | 2018.6 ms |
+| max total | 2028.0 ms |
 | retries observed | 0 (one call per provider) |
 | sleeps on the request path | 0 |
 | health checks | background thread, not on the request path |
@@ -210,9 +234,9 @@ expired deadlines were configured by the test.
 | first 20 after A starts hanging (breaker closed) | 20 | 100% | A gets ~750 ms (1.5 s / 2 providers), B gets the rest |
 | first 20 after the breaker opened | 20 | 100% | A skipped, B answers immediately |
 
-Group 1 measured attempt budgets: [749.982, 749.983, 749.985, 749.986, 749.987, 749.988, 749.989, 749.99, 749.991, 749.992, 911.385, 925.559, 925.927, 926.332, 926.87, 926.945, 926.953, 926.986, 927.215, 927.607, 928.26, 928.37, 928.851, 929.07, 929.229, 929.636, 929.748, 929.775, 930.025, 931.065] ms
-Group 1 elapsed: min 575 / median 579 / max 595 ms
-Group 2 elapsed: min 5 / median 6 / max 7 ms
+Group 1 measured attempt budgets: [749.978, 749.983, 749.984, 749.986, 749.987, 749.988, 749.989, 749.99, 895.304, 896.6, 897.719, 898.864, 899.032, 902.482, 925.019, 925.228, 927.182, 927.65, 927.699, 927.718, 927.924, 928.189, 928.211, 929.092, 929.413, 929.724, 931.994, 932.561] ms
+Group 1 elapsed: min 572 / median 578 / max 609 ms
+Group 2 elapsed: min 3 / median 5 / max 23 ms
 <!-- TC4_9_DEADLINE_TIMEOUT:END -->
 
 <!-- TC4_8_FULL_WORKER:START -->
@@ -227,8 +251,8 @@ Injected (configured by the test, not observed rates):
 Observed outcomes:
 | Outcome | Count |
 |---|---|
-| applied (model decision) | 854 |
-| applied safe_default (organic provider failure before deadline) | 37 |
+| applied (model decision) | 864 |
+| applied safe_default (organic provider failure before deadline) | 27 |
 | safe_default from injected expired deadline (not applied) | 109 |
 | failed (no decision; organic) | 0 |
 | total tasks | 1000 |
@@ -243,11 +267,11 @@ Observed discards:
 | mismatch | 0 |
 
 Injected provider counters (from mock /control/stats):
-- HTTP 500 responses: 140
-- delayed responses: 144
+- HTTP 500 responses: 142
+- delayed responses: 146
 
 Organic observations:
 - late discards not attributable to injected expired deadlines: 0
-- client-side timeouts are not separately counted by the mock; they appear as failed attempts and, when both providers fail, as safe_default decisions.
+- client-side timeouts are not separately counted by the mock; they appear as failed attempts and, when both providers fail, as safe_default edgegrip.decisions.
 - injected expired deliveries (including duplicates): 130
 <!-- TC4_8_FULL_WORKER:END -->
