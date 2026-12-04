@@ -32,6 +32,7 @@ SPECIAL_PREFIXES = (
     ("test_capture_to_ack", "TC5b-live"),
     ("test_actuation_csv", "TC5b-live"),
     ("test_real_", "REAL-MODEL"),
+    ("test_m1_", "M1"),
 )
 
 

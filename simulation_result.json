@@ -1,0 +1,11 @@
+{
+  "task_id": "sim-pick-001",
+  "object_name": "screwdriver",
+  "contact_left": true,
+  "contact_right": true,
+  "object_z_before_lift": 0.04410463283993502,
+  "object_z_after_lift": 0.04410257407795751,
+  "lift_delta": -2.0587619775150334e-06,
+  "success": false,
+  "note": "Finger contact occurred but the object did not remain held through the lift."
+}

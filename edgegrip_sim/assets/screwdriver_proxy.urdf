@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<robot name="screwdriver_proxy">
+  <!-- Simplified rigid proxy: cylindrical handle plus narrow shaft. -->
+  <material name="handle"><color rgba="0.88 0.28 0.10 1"/></material>
+  <material name="shaft"><color rgba="0.68 0.70 0.73 1"/></material>
+  <link name="handle">
+    <inertial><origin xyz="0 0 0"/><mass value="0.075"/><inertia ixx="0.00004" ixy="0" ixz="0" iyy="0.00004" iyz="0" izz="0.00002"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 1.57079632679 0"/><geometry><cylinder radius="0.018" length="0.080"/></geometry><material name="handle"/></visual>
+    <collision><origin xyz="0 0 0" rpy="0 1.57079632679 0"/><geometry><cylinder radius="0.018" length="0.080"/></geometry></collision>
+  </link>
+  <link name="shaft">
+    <inertial><origin xyz="0.055 0 0"/><mass value="0.035"/><inertia ixx="0.00002" ixy="0" ixz="0" iyy="0.00002" iyz="0" izz="0.00001"/></inertial>
+    <visual><origin xyz="0.055 0 0" rpy="0 1.57079632679 0"/><geometry><cylinder radius="0.0045" length="0.11"/></geometry><material name="shaft"/></visual>
+    <collision><origin xyz="0.055 0 0" rpy="0 1.57079632679 0"/><geometry><cylinder radius="0.0045" length="0.11"/></geometry></collision>
+  </link>
+  <joint name="shaft_fixed" type="fixed">
+    <parent link="handle"/><child link="shaft"/><origin xyz="0.075 0 0" rpy="0 0 0"/>
+  </joint>
+</robot>

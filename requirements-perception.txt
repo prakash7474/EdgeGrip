@@ -1,0 +1,25 @@
+# M1 perception (tool detection) dependencies.
+# Install torch separately for your platform (CPU vs CUDA) BEFORE this file.
+# See docs/perception/M1_TOOL_DETECTION.md for CPU/GPU install commands.
+#
+# Tested (offline, no model download) on Windows 11 / Python 3.14.5:
+#   fastapi 0.162.0, uvicorn 0.52.4, pillow 11.3.0, opencv-python 5.0.0.93,
+#   pydantic 2.14.2, python-multipart 0.0.20
+# Real-model stack (installed but NOT runnable in this locked-down workspace):
+#   torch 2.9.1+cu128 (global, blocked by policy) / torch 2.15.0+cpu (venv, blocked by policy)
+#   transformers 5.26.0 (venv), tokenizers 0.23.3, huggingface-hub 2.5.0
+
+fastapi>=0.110,<1.0
+uvicorn>=0.23,<1.0
+pillow>=10.0
+opencv-python>=4.8
+python-multipart>=0.0.9
+pydantic>=2.6
+python-dotenv>=1.0
+requests>=2.31
+
+# Real model (install the right torch build for your machine first):
+# torch
+# transformers>=4.45
+# accelerate
+# safetensors

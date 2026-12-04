@@ -175,7 +175,8 @@ Windows 11 with Python 3.14.5:
 | TC9.12 | tests/phase9/test_tc9_console.py | Passed — secrets absent from responses, errors, logs and the audit file |
 | TC9.13 | tests/phase9/test_tc9_console.py | Skipped — Playwright not installed; no console screenshot was taken |
 | UI | tests/test_ui_dashboard.py, tests/test_ui_live_source.py | Passed (13 tests); optional Playwright screenshot skipped — package not installed |
-| REAL-MODEL | tests/test_real_model.py | Skipped — RUN_REAL_MODEL not set; no model download or real inference run |
+| REAL-MODEL | tests/test_real_model.py, tests/perception/test_real_model.py | Skipped — RUN_REAL_MODEL not set; no model download or real inference run |
+| M1 | tests/perception/test_api.py, tests/perception/test_camera.py, tests/perception/test_detector.py, tests/perception/test_image_processor.py, tests/perception/test_prompts.py, tests/perception/test_visualizer.py | Passed (18 offline tests) |
 <!-- TEST_TABLE_END -->
 
 `python -m scripts.check_docs` verifies that every test ID in this table maps
@@ -591,6 +592,64 @@ Docker, broker, real-model and hardware commands are documented in
   least-privilege roles, Tailscale office setup, TLS/mTLS and rotation.
 - [docs/SECURITY.md](docs/SECURITY.md) — credential references, redaction,
   rotation and deployment security rules.
+
+
+## M1 — Industrial tool detection (perception)
+
+M1 adds an optional, modular tool-detection service built on Hugging Face
+Grounding DINO (`IDEA-Research/grounding-dino-base`). It does not change
+Phase 1-4 pipeline, worker, MQTT topics or message formats, and it does not
+perform any physical motor control.
+
+- Model selection: `MODEL_ID` (default `IDEA-Research/grounding-dino-base`),
+  loaded once at first request via `AutoProcessor` +
+  `AutoModelForZeroShotObjectDetection`.
+- Architecture: `src/edgegrip/perception/` (config, model loader, detector,
+  camera, image processor, visualizer, schemas, FastAPI service). A
+  top-level `perception/` shim re-exports the same API.
+- Installation: see `docs/perception/M1_TOOL_DETECTION.md` and
+  `requirements-perception.txt` (CPU and CUDA installs documented separately).
+- Environment variables: `MODEL_ID`, `DETECTION_THRESHOLD`, `TEXT_THRESHOLD`,
+  `DEVICE`, `CAMERA_INDEX`, `CAMERA_ENABLED`, `MAX_UPLOAD_MB`, etc.
+- Camera setup: OpenCV, `CAMERA_ENABLED=false` by default; file fallback via
+  `CameraCapture.load_image_file`.
+- Image upload example:
+
+  ```bash
+  curl -F "file=@sample_images/screwdriver.jpg" -F "prompt=screwdriver"        http://127.0.0.1:8001/api/v1/perception/detect
+  ```
+
+- API usage: `GET /health`, `POST /api/v1/perception/detect`.
+- CLI usage: `python -m edgegrip.perception.cli detect image.jpg --annotate`.
+- Running tests: `python -m pytest tests/perception -q -m "not real_model"` (offline, mocked).
+  Real model tests: `RUN_REAL_MODEL=1 python -m pytest tests/perception/test_real_model.py`.
+- Benchmarking: `python tools/benchmark_perception.py --image ... --requests 20`
+  (records model load separately from inference).
+- Current limitations: Grounding DINO scores are not calibrated probabilities;
+  no SAM 2, grasp planning, calibration or robot movement in M1; real
+  inference was not executed in this workspace (torch DLLs are blocked by an
+  Application Control policy). See `docs/perception/M1_TEST_RESULTS.md`.
+
+
+## Simulation prototype (PyBullet)
+
+An isolated, optional PyBullet virtual-testing environment for the software-side
+pick sequence lives in `edgegrip_sim/`. It is not a validated model of the
+final hand: the two-finger gripper and screwdriver are proxies, the XYZ stage
+is kinematic, and a successful sim result is not a real-world grasp metric.
+It does not run the perception model automatically; the homography helper in
+`edgegrip_sim/perception_bridge.py` shows the interface for a later
+perception integration.
+
+```powershell
+pip install -r requirements-simulation.txt
+python -m edgegrip_sim --gui            # inspect scene
+python -m edgegrip_sim --headless --test --result simulation_result.json
+python -m pytest edgegrip_sim/tests -q  # 3 pass, 1 skips if pybullet missing
+```
+
+See `edgegrip_sim/docs/DESIGN_NOTES.md`.
+
 
 ## License
 
