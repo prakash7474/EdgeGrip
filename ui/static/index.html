@@ -37,6 +37,7 @@
         <li><a class="nav-link" href="#/home" data-route="home"><span aria-hidden="true">⌂</span> Home</a></li>
         <li><a class="nav-link" href="#/providers" data-route="providers"><span aria-hidden="true">☁</span> Providers</a></li>
         <li><a class="nav-link" href="#/models" data-route="models"><span aria-hidden="true">▣</span> Models</a></li>
+        <li><a class="nav-link" href="#/robot-lab" data-route="robot-lab"><span aria-hidden="true">⌬</span> Robot Lab</a></li>
         <li><a class="nav-link" href="#/decisions" data-route="decisions"><span aria-hidden="true">≡</span> Decisions</a></li>
         <li><a class="nav-link" href="#/tree" data-route="tree"><span aria-hidden="true">⑂</span> Decision tree</a></li>
         <li><a class="nav-link" href="#/savings" data-route="savings"><span aria-hidden="true">％</span> Savings</a></li>
@@ -620,6 +621,108 @@
         <section class="panel">
           <h3>Known limitations</h3>
           <ul id="help-limitations"></ul>
+        </section>
+      </section>
+
+      <!-- ======================================================= ROBOT LAB -->
+      <section id="screen-robot-lab" class="screen" data-screen="robot-lab" hidden>
+        <div class="screen-head">
+          <div>
+            <h2>Robot Lab</h2>
+            <p class="screen-sub">Perception-driven tool picking in simulation. No physical actuator is ever commanded.</p>
+          </div>
+          <div class="screen-badges">
+            <span class="badge env-badge" data-env>environment: …</span>
+            <span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span>
+            <span id="rl-backend-badge" class="badge">backend: …</span>
+            <span id="rl-perception-badge" class="badge">perception: …</span>
+          </div>
+        </div>
+
+        <div class="lab-layout">
+          <section class="panel lab-left" aria-labelledby="rl-robot-title">
+            <div class="panel-head"><h3 id="rl-robot-title">Robot</h3><span id="rl-estop-pill" class="state state-unknown">? unknown</span></div>
+            <dl class="lab-facts">
+              <div><dt>Simulation</dt><dd id="rl-simulation">…</dd></div>
+              <div><dt>Physics</dt><dd id="rl-physics">…</dd></div>
+              <div><dt>Autonomy</dt><dd id="rl-autonomy">…</dd></div>
+              <div><dt>Ground truth</dt><dd id="rl-ground-truth">evaluation only</dd></div>
+            </dl>
+            <label class="lab-field">Autonomy mode
+              <select id="rl-mode">
+                <option value="OBSERVE_ONLY">OBSERVE_ONLY — detect only</option>
+                <option value="PLAN_ONLY">PLAN_ONLY — plan, never move</option>
+                <option value="ASSISTED">ASSISTED — approve each pick</option>
+                <option value="AUTO_SIMULATION">AUTO_SIMULATION — simulated auto</option>
+              </select>
+            </label>
+            <button id="rl-apply-mode" class="button" type="button" data-write="true">Apply mode</button>
+            <div class="table-wrap">
+              <table class="data-table"><thead><tr><th>Joint</th><th>Position</th><th>Limits</th></tr></thead><tbody id="rl-joints"></tbody></table>
+            </div>
+            <div class="button-row">
+              <button id="rl-stop" class="button danger" type="button" data-write="true">Stop simulation</button>
+              <button id="rl-pause" class="button" type="button" data-write="true">Pause</button>
+              <button id="rl-resume" class="button ghost" type="button" data-write="true">Resume</button>
+              <button id="rl-reset" class="button" type="button" data-write="true">Reset world</button>
+            </div>
+            <p class="source-line">Simulation stop only. It is not a hardware emergency stop.</p>
+          </section>
+
+          <section class="panel lab-center" aria-labelledby="rl-view-title">
+            <div class="panel-head"><h3 id="rl-view-title">Simulated scene</h3><span id="rl-frame-source" class="muted">rendered camera</span></div>
+            <div class="lab-frame">
+              <img id="rl-frame" alt="Simulated robot camera view with detected tool boxes and the planned grasp">
+              <svg id="rl-overlay" class="lab-overlay" viewBox="0 0 640 480" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+            <p id="rl-frame-note" class="source-line">Mock render: geometry only, not a physics image. Ground-truth poses are evaluation-only.</p>
+            <form id="rl-instruction-form" class="lab-instruction">
+              <label class="lab-field wide">Operator instruction
+                <input id="rl-instruction" type="text" maxlength="200" value="Pick the screwdriver." autocomplete="off">
+              </label>
+              <button id="rl-create-task" class="button primary" type="submit" data-write="true">Create task</button>
+            </form>
+            <div class="button-row">
+              <button id="rl-perception" class="button" type="button" data-write="true">Run perception</button>
+              <button id="rl-capture" class="button" type="button">Capture frame</button>
+              <button id="rl-plan" class="button" type="button" data-write="true">Plan grasp</button>
+              <button id="rl-execute" class="button" type="button" data-write="true">Execute simulated pick</button>
+              <button id="rl-approve" class="button" type="button" data-write="true">Approve + execute</button>
+            </div>
+            <p id="rl-message" class="control-message" role="status" aria-live="polite"></p>
+          </section>
+
+          <aside class="panel lab-right" aria-labelledby="rl-camera-title">
+            <div class="panel-head"><h3 id="rl-camera-title">Camera + inventory</h3><span id="rl-frame-time" class="muted">no frame</span></div>
+            <div class="lab-camera"><img id="rl-camera" alt="Latest simulated RGB camera frame"></div>
+            <div class="table-wrap">
+              <table class="data-table"><thead><tr><th>Object</th><th>Conf.</th><th>Table x/y</th><th>State</th></tr></thead><tbody id="rl-objects"></tbody></table>
+            </div>
+            <p id="rl-objects-empty" class="empty-state" hidden>No objects yet. Run perception.</p>
+            <dl class="lab-facts">
+              <div><dt>Selected target</dt><dd id="rl-selected">none</dd></div>
+              <div><dt>Grasp</dt><dd id="rl-grasp">no plan</dd></div>
+              <div><dt>Verification</dt><dd id="rl-verification">not run</dd></div>
+            </dl>
+            <p class="source-line">Coordinates are table metres from the planar RGB calibration; no depth sensor is used.</p>
+          </aside>
+        </div>
+
+        <section class="panel lab-bottom" aria-labelledby="rl-history-title">
+          <div class="panel-head"><h3 id="rl-history-title">Task timeline</h3><span id="rl-task-state" class="muted">no task</span></div>
+          <div class="lab-bottom-grid">
+            <div class="table-wrap">
+              <table class="data-table"><thead><tr><th>Task</th><th>State</th><th>Instruction</th><th>Label</th><th>Updated</th></tr></thead><tbody id="rl-tasks"></tbody></table>
+              <p id="rl-tasks-empty" class="empty-state" hidden>No tasks yet.</p>
+            </div>
+            <div>
+              <h4 class="lab-subhead">State history</h4>
+              <ol id="rl-timeline" class="lab-timeline"></ol>
+              <h4 class="lab-subhead">Events and latency</h4>
+              <ul id="rl-events" class="lab-events"></ul>
+            </div>
+          </div>
+          <p id="rl-warnings" class="source-line" role="status"></p>
         </section>
       </section>
 

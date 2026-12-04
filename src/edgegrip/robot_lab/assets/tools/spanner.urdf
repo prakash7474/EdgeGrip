@@ -1,0 +1,51 @@
+<robot name="edgegrip_tool_spanner">
+  <material name="tool_9ea8b2">
+    <color rgba="0.62 0.66 0.7 1" />
+  </material>
+  <link name="body">
+    <inertial>
+      <origin xyz="0 0 0" />
+      <mass value="0.24" />
+      <inertia ixx="3.176e-05" ixy="0" ixz="0" iyy="0.00115488" iyz="0" izz="0.00118088" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.18 0.02 0.01" />
+      </geometry>
+      <material name="tool_9ea8b2" />
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.18 0.02 0.01" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="0.105 0 0" rpy="1.5708 0 0" />
+      <geometry>
+        <cylinder radius="0.026" length="0.012" />
+      </geometry>
+      <material name="tool_9ea8b2" />
+    </visual>
+    <collision>
+      <origin xyz="0.105 0 0" rpy="1.5708 0 0" />
+      <geometry>
+        <cylinder radius="0.026" length="0.012" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="-0.105 0 0" rpy="1.5708 0 0" />
+      <geometry>
+        <cylinder radius="0.022" length="0.012" />
+      </geometry>
+      <material name="tool_9ea8b2" />
+    </visual>
+    <collision>
+      <origin xyz="-0.105 0 0" rpy="1.5708 0 0" />
+      <geometry>
+        <cylinder radius="0.022" length="0.012" />
+      </geometry>
+    </collision>
+  </link>
+</robot>

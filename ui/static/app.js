@@ -5,7 +5,7 @@
   const TOKEN_KEY = "edgegrip-ui-token";
   const BANNER_TEXT = "SIMULATED DATA - NOT A MEASUREMENT";
   const ROUTES = [
-    "home", "providers", "models", "decisions",
+    "home", "providers", "models", "robot-lab", "decisions",
     "tree", "savings", "routing", "runs", "evidence",
     "alerts", "reports", "settings", "help",
   ];
@@ -26,6 +26,11 @@
     started: false,
     lastFrameObjectUrl: null,
     authPromptOpen: false,
+    robotLab: null,
+    robotLabTasks: null,
+    robotLabWired: false,
+    robotLabFrameLoading: false,
+    robotLabFrameUrl: null,
   };
 
   const authHeaders = (extra = {}) => {
@@ -214,6 +219,7 @@
       if (route === "home") await loadHome();
       else if (route === "providers") await loadProviders();
       else if (route === "models") await loadModels();
+      else if (route === "robot-lab") await loadRobotLab();
       else if (route === "decisions") await loadDecisions();
       else if (route === "tree") await loadTree();
       else if (route === "savings") await loadSavings();
@@ -1317,6 +1323,343 @@
       li.textContent = lim;
       l.appendChild(li);
     }
+  };
+
+  // -------------------------------------------------------------- robot lab
+  const rlMessage = (text, kind = "") => {
+    const element = $("rl-message");
+    if (!element) return;
+    element.textContent = text;
+    element.className = `control-message${kind ? ` ${kind}` : ""}`;
+  };
+
+  const rlCurrentTaskId = () => {
+    const tasks = state.robotLabTasks || {};
+    if (tasks.active_task_id) return tasks.active_task_id;
+    const first = (tasks.tasks || [])[0];
+    return first ? first.task_id : "";
+  };
+
+  const rlCurrentTask = () => {
+    const id = rlCurrentTaskId();
+    return ((state.robotLabTasks || {}).tasks || []).find((task) => task.task_id === id) || null;
+  };
+
+  const renderRobotLabOverlay = () => {
+    const svg = $("rl-overlay");
+    if (!svg) return;
+    const image = $("rl-frame");
+    const width = image?.naturalWidth || 640;
+    const height = image?.naturalHeight || 480;
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.replaceChildren();
+    const lab = state.robotLab || {};
+    const objects = lab.objects?.objects || [];
+    const task = rlCurrentTask();
+    const selectedTrack = task?.track_id || null;
+    const overlay = lab.scene?.overlay || {};
+    const ns = "http://www.w3.org/2000/svg";
+
+    for (const obj of objects) {
+      const box = obj.bounding_box;
+      if (!box) continue;
+      const rect = document.createElementNS(ns, "rect");
+      rect.setAttribute("x", box.x1);
+      rect.setAttribute("y", box.y1);
+      rect.setAttribute("width", Math.max(1, box.x2 - box.x1));
+      rect.setAttribute("height", Math.max(1, box.y2 - box.y1));
+      let cls = "box";
+      if (obj.track_id === selectedTrack) cls += " selected";
+      else if (!obj.reachable) cls += " unreachable";
+      rect.setAttribute("class", cls);
+      svg.appendChild(rect);
+      const text = document.createElementNS(ns, "text");
+      text.setAttribute("x", box.x1 + 2);
+      text.setAttribute("y", Math.max(12, box.y1 - 4));
+      text.setAttribute("class", "label");
+      text.textContent = `${obj.label} ${Number(obj.confidence).toFixed(2)}`;
+      svg.appendChild(text);
+    }
+
+    if (Array.isArray(overlay.grasp_point_px)) {
+      const [x, y] = overlay.grasp_point_px;
+      const circle = document.createElementNS(ns, "circle");
+      circle.setAttribute("cx", x);
+      circle.setAttribute("cy", y);
+      circle.setAttribute("r", 7);
+      circle.setAttribute("class", "grasp");
+      svg.appendChild(circle);
+      const line = document.createElementNS(ns, "line");
+      line.setAttribute("x1", x);
+      line.setAttribute("y1", y);
+      line.setAttribute("x2", x);
+      line.setAttribute("y2", Math.max(0, y - 46));
+      line.setAttribute("class", "approach");
+      svg.appendChild(line);
+    }
+  };
+
+  const loadRobotLabFrame = async (force = false) => {
+    if (state.robotLabFrameLoading) return;
+    state.robotLabFrameLoading = true;
+    try {
+      const query = force ? `?t=${Date.now()}` : "";
+      const response = await fetch(`/api/robot-lab/frame${query}`, {
+        headers: authHeaders(),
+        cache: "no-store",
+      });
+      if (response.status === 401) {
+        showAuth();
+        return;
+      }
+      if (!response.ok) {
+        const detail = await errorText(response);
+        rlMessage(`Simulation frame unavailable: ${detail}`, "error");
+        return;
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const main = $("rl-frame");
+      main.onload = () => {
+        if (state.robotLabFrameUrl) URL.revokeObjectURL(state.robotLabFrameUrl);
+        state.robotLabFrameUrl = url;
+        renderRobotLabOverlay();
+      };
+      main.src = url;
+      $("rl-camera").src = url;
+      $("rl-frame-time").textContent = `frame ${formatTime(new Date().toISOString())}`;
+    } catch (error) {
+      rlMessage(`Simulation frame unavailable: ${error.message}`, "error");
+    } finally {
+      state.robotLabFrameLoading = false;
+    }
+  };
+
+  const renderRobotLab = () => {
+    const lab = state.robotLab;
+    if (!lab) return;
+    const { status, objects, tasks, scene } = lab;
+    const backend = status.backend || {};
+    const safety = status.safety || {};
+    const labels = backend.labels || {};
+    $("rl-backend-badge").textContent = `backend: ${labels.backend || backend.backend || "unknown"}`;
+    $("rl-perception-badge").textContent = status.perception?.label || "perception: unknown";
+    $("rl-simulation").textContent = `${backend.backend || "?"}${backend.connected ? " (connected)" : " (not connected)"}`;
+    $("rl-physics").textContent = backend.physics ? "rigid-body physics" : "no physics (mock)";
+    $("rl-autonomy").textContent = safety.mode || "?";
+    $("rl-ground-truth").textContent = "evaluation only";
+    $("rl-frame-source").textContent = `${status.frame?.source || "camera"} · ${status.camera?.width || "?"}×${status.camera?.height || "?"}`;
+    $("rl-frame-note").textContent = backend.physics
+      ? "PyBullet render. Ground-truth poses are evaluation-only and never enter RGB-only planning."
+      : "Mock render: geometry only, not a physics image. Ground-truth poses are evaluation-only.";
+
+    const pill = $("rl-estop-pill");
+    pill.className = `state ${safety.estop ? "state-failed" : safety.paused ? "state-degraded" : "state-healthy"}`;
+    pill.textContent = safety.estop ? "■ STOPPED" : safety.paused ? "▲ PAUSED" : "● READY";
+    $("rl-estop-pill").title = safety.estop_reason || safety.pause_reason || "";
+    $("rl-mode").value = safety.mode || "OBSERVE_ONLY";
+
+    const joints = $("rl-joints");
+    joints.replaceChildren();
+    const names = status.arm?.joint_names || [];
+    names.forEach((name, index) => {
+      const tr = document.createElement("tr");
+      addText(tr, "td", name);
+      addText(tr, "td", `${formatNumber(status.arm?.joint_positions_deg?.[index], 1)}°`);
+      addText(tr, "td", `${status.arm?.joint_limits_deg?.[index]?.[0]}° … ${status.arm?.joint_limits_deg?.[index]?.[1]}°`);
+      joints.appendChild(tr);
+    });
+
+    const taskList = tasks?.tasks || [];
+    const current = rlCurrentTask();
+    const rows = $("rl-objects");
+    rows.replaceChildren();
+    $("rl-objects-empty").hidden = (objects?.objects || []).length > 0;
+    for (const obj of objects?.objects || []) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", obj.label);
+      addText(tr, "td", Number(obj.confidence).toFixed(2));
+      addText(tr, "td", `${obj.location.x.toFixed(3)}, ${obj.location.y.toFixed(3)}`);
+      const stateCell = document.createElement("td");
+      addText(stateCell, "span", obj.status, `state ${obj.reachable ? "state-healthy" : "state-degraded"}`);
+      const button = document.createElement("button");
+      button.className = "button ghost row-action";
+      button.type = "button";
+      button.dataset.write = "true";
+      button.textContent = "Pick";
+      button.disabled = Boolean(state.session?.read_only);
+      button.addEventListener("click", () => {
+        $("rl-instruction").value = `Pick the ${obj.label}.`;
+        createRobotLabTask();
+      });
+      stateCell.appendChild(document.createTextNode(" "));
+      stateCell.appendChild(button);
+      tr.appendChild(stateCell);
+      if (current?.track_id === obj.track_id) tr.classList.add("selected-row");
+      rows.appendChild(tr);
+    }
+
+    $("rl-selected").textContent = current?.track_id
+      ? `${current.label || "?"} (${current.track_id})`
+      : "none";
+    const grasp = current?.grasp_plan;
+    const selectedGrasp = grasp?.selected;
+    $("rl-grasp").textContent = selectedGrasp
+      ? `${selectedGrasp.candidate_id} · ${(selectedGrasp.opening_m * 1000).toFixed(0)} mm · q=${selectedGrasp.quality}`
+      : grasp ? grasp.status : "no plan";
+    const execution = current?.result?.execution;
+    $("rl-verification").textContent = execution
+      ? `${execution.status} · lift ${(execution.object_lift_m * 1000).toFixed(1)} mm · contacts ${execution.contacts}`
+      : "not run";
+
+    const taskRows = $("rl-tasks");
+    taskRows.replaceChildren();
+    $("rl-tasks-empty").hidden = taskList.length > 0;
+    for (const task of taskList) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", task.task_id);
+      const stateCell = document.createElement("td");
+      addText(stateCell, "span", task.state, `state ${["COMPLETED"].includes(task.state) ? "state-healthy" : ["NO_TARGET", "AMBIGUOUS_TARGET", "UNREACHABLE", "COLLISION", "GRASP_FAILED", "TIMEOUT", "CANCELLED", "SAFETY_STOP"].includes(task.state) ? "state-failed" : "state-degraded"}`);
+      tr.appendChild(stateCell);
+      addText(tr, "td", task.instruction);
+      addText(tr, "td", task.label || "—");
+      addText(tr, "td", formatTime(task.updated_at));
+      taskRows.appendChild(tr);
+    }
+
+    $("rl-task-state").textContent = current
+      ? `${current.task_id} · ${current.state}`
+      : "no task";
+    const timeline = $("rl-timeline");
+    timeline.replaceChildren();
+    for (const event of current?.history || []) {
+      const li = document.createElement("li");
+      const time = document.createElement("time");
+      time.textContent = formatTime(event.timestamp);
+      li.appendChild(time);
+      li.appendChild(document.createTextNode(`${event.state}${event.detail ? ` — ${event.detail}` : ""}`));
+      timeline.appendChild(li);
+    }
+
+    const events = $("rl-events");
+    events.replaceChildren();
+    const metrics = status.metrics || {};
+    const lines = [];
+    lines.push(`Simulated grasp trials: ${metrics.grasp_trials ?? 0}, successes: ${metrics.grasp_successes ?? 0}`);
+    for (const [name, metric] of Object.entries(metrics.metrics || {})) {
+      if (metric.p50_ms === null || metric.p50_ms === undefined) continue;
+      lines.push(`${name}: p50 ${metric.p50_ms} ms · p95 ${metric.p95_ms} ms (${metric.count} samples)`);
+    }
+    for (const event of (safety.events || []).slice(-6)) {
+      lines.push(`${formatTime(event.timestamp)} ${event.kind}${event.detail ? ` — ${event.detail}` : ""}`);
+    }
+    for (const line of lines) {
+      const li = document.createElement("li");
+      li.textContent = line;
+      events.appendChild(li);
+    }
+
+    const warnings = [...(status.warnings || [])];
+    if (scene?.evaluation?.ground_truth) {
+      warnings.push("Simulator ground truth is shown on /api/robot-lab/scene for evaluation only.");
+    }
+    $("rl-warnings").textContent = warnings.join(" ");
+    renderRobotLabOverlay();
+  };
+
+  const loadRobotLab = async () => {
+    wireRobotLab();
+    try {
+      const [status, objects, tasks, scene] = await Promise.all([
+        api("/api/robot-lab/status"),
+        api("/api/robot-lab/objects"),
+        api("/api/robot-lab/tasks"),
+        api("/api/robot-lab/scene"),
+      ]);
+      state.robotLab = { status, objects, tasks, scene };
+      state.robotLabTasks = tasks;
+      renderRobotLab();
+      await loadRobotLabFrame();
+    } catch (error) {
+      if (error.message !== "API token required") {
+        rlMessage(`Robot Lab unavailable: ${error.message}`, "error");
+      }
+    }
+  };
+
+  const createRobotLabTask = async () => {
+    const instruction = $("rl-instruction").value.trim();
+    if (!instruction) {
+      rlMessage("Enter an operator instruction.", "error");
+      return;
+    }
+    rlMessage(`Creating task: ${instruction}`);
+    try {
+      const data = await postJson("/api/robot-lab/tasks", { instruction });
+      const task = data.task;
+      const ok = task.state === "OBJECT_SELECTED" || task.state === "COMPLETED";
+      const detail = task.reasons?.[0] || task.selection?.reason || task.state;
+      rlMessage(`${task.task_id}: ${task.state} — ${detail}`, ok ? "ok" : "error");
+      toast(`${task.task_id} ${task.state}`, ok ? "ok" : "error");
+      await loadRobotLab();
+    } catch (error) {
+      rlMessage(`Task rejected: ${error.message}`, "error");
+    }
+  };
+
+  const robotLabAction = async (label, action) => {
+    rlMessage(`${label}…`);
+    try {
+      await action();
+      rlMessage(`${label}: ok`, "ok");
+      toast(`${label}: ok`, "ok");
+      await loadRobotLab();
+    } catch (error) {
+      rlMessage(`${label} failed: ${error.message}`, "error");
+      await loadRobotLab().catch(() => {});
+    }
+  };
+
+  const wireRobotLab = () => {
+    if (state.robotLabWired) return;
+    state.robotLabWired = true;
+    $("rl-instruction-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      createRobotLabTask();
+    });
+    $("rl-perception").addEventListener("click", () => robotLabAction("Perception run", () => postJson("/api/robot-lab/perception/run", {})));
+    $("rl-capture").addEventListener("click", () => loadRobotLabFrame(true));
+    $("rl-plan").addEventListener("click", () => {
+      const id = rlCurrentTaskId();
+      if (!id) { rlMessage("Create a task first.", "error"); return; }
+      robotLabAction("Grasp + motion plan", () => postJson(`/api/robot-lab/tasks/${encodeURIComponent(id)}/plan`, {}));
+    });
+    $("rl-execute").addEventListener("click", () => {
+      const id = rlCurrentTaskId();
+      if (!id) { rlMessage("Create a task first.", "error"); return; }
+      robotLabAction("Execution", () => postJson(`/api/robot-lab/tasks/${encodeURIComponent(id)}/execute`, { approved: false }));
+    });
+    $("rl-approve").addEventListener("click", () => {
+      const id = rlCurrentTaskId();
+      if (!id) { rlMessage("Create a task first.", "error"); return; }
+      if (!window.confirm("Approve this simulated pick? Motion runs in the simulation only.")) return;
+      robotLabAction("Approved execution", () => postJson(`/api/robot-lab/tasks/${encodeURIComponent(id)}/execute`, { approved: true }));
+    });
+    $("rl-stop").addEventListener("click", () => {
+      if (!window.confirm("Stop the simulation? This is not a hardware emergency stop.")) return;
+      robotLabAction("Simulation stop", () => postJson("/api/robot-lab/stop", {}));
+    });
+    $("rl-pause").addEventListener("click", () => robotLabAction("Pause", () => postJson("/api/robot-lab/pause", {})));
+    $("rl-resume").addEventListener("click", () => robotLabAction("Resume", () => postJson("/api/robot-lab/resume", {})));
+    $("rl-reset").addEventListener("click", () => {
+      if (!window.confirm("Reset the simulated world and cancel active tasks?")) return;
+      robotLabAction("Reset", () => postJson("/api/robot-lab/reset", {}));
+    });
+    $("rl-apply-mode").addEventListener("click", () => {
+      const mode = $("rl-mode").value;
+      if (mode === "AUTO_SIMULATION" && !window.confirm("AUTO_SIMULATION runs validated picks without a second approval. Simulation only. Continue?")) return;
+      robotLabAction("Mode change", () => postJson("/api/robot-lab/mode", { mode, confirm: true }));
+    });
   };
 
   // -------------------------------------------------------------- run/mock

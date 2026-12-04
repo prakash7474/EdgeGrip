@@ -63,11 +63,12 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Test status
 
 Collected from the repository with `python -m pytest --collect-only -q`
-(194 tests). Statuses below are from the offline run in this workspace on
+(246 tests). Statuses below are from the offline run in this workspace on
 Windows 11 with Python 3.14.5:
 
 ```text
-173 passed, 21 skipped
+SKIP_PHASE2_DOCKER_TESTS=1 python -m pytest -q -m "not real_model and not pybullet"
+222 passed, 16 skipped, 8 deselected
 ```
 
 <!-- TEST_TABLE_START -->
@@ -177,6 +178,39 @@ Windows 11 with Python 3.14.5:
 | UI | tests/test_ui_dashboard.py, tests/test_ui_live_source.py | Passed (13 tests); optional Playwright screenshot skipped — package not installed |
 | REAL-MODEL | tests/test_real_model.py, tests/perception/test_real_model.py | Skipped — RUN_REAL_MODEL not set; no model download or real inference run |
 | M1 | tests/perception/test_api.py, tests/perception/test_camera.py, tests/perception/test_detector.py, tests/perception/test_image_processor.py, tests/perception/test_prompts.py, tests/perception/test_visualizer.py | Passed (18 offline tests) |
+| TC-RL-01 | tests/robot_lab/test_tc_rl_perception.py | Passed — six tools, unique track ids, mock label |
+| TC-RL-02 | tests/robot_lab/test_tc_rl_perception.py | Passed — empty scene yields no detections |
+| TC-RL-03 | tests/robot_lab/test_tc_rl_perception.py | Passed — below-threshold detection rejected with reason |
+| TC-RL-04 | tests/robot_lab/test_tc_rl_perception.py | Passed — track id preserved across a small move |
+| TC-RL-05 | tests/robot_lab/test_tc_rl_decision.py | Passed — requested screwdriver selected and reserved |
+| TC-RL-06 | tests/robot_lab/test_tc_rl_decision.py | Passed — missing target produces `NO_TARGET` |
+| TC-RL-07 | tests/robot_lab/test_tc_rl_decision.py | Passed — ambiguity, then nearest-reachable policy |
+| TC-RL-08 | tests/robot_lab/test_tc_rl_decision.py | Passed — outside-workspace object rejected |
+| TC-RL-09 | tests/robot_lab/test_tc_rl_grasp.py | Passed — valid candidate with joint solution |
+| TC-RL-10 | tests/robot_lab/test_tc_rl_grasp.py | Passed — opening beyond 85 mm rejected |
+| TC-RL-11 | tests/robot_lab/test_tc_rl_grasp.py | Passed — obstacle collision rejected and named |
+| TC-RL-12 | tests/robot_lab/test_tc_rl_motion.py | Passed — home/pre-grasp/approach/lift waypoints |
+| TC-RL-13 | tests/robot_lab/test_tc_rl_motion.py | Passed — unreachable plan refused before motion |
+| TC-RL-14 | tests/robot_lab/test_tc_rl_motion.py | Passed — stop interrupts a running execution |
+| TC-RL-15 | tests/robot_lab/test_tc_rl_pick.py | Passed — three finger contacts detected (mock backend) |
+| TC-RL-16 | tests/robot_lab/test_tc_rl_pick.py | Passed — lift verified from simulator displacement |
+| TC-RL-17 | tests/robot_lab/test_tc_rl_pick.py | Passed — failed grasp reported as `GRASP_FAILED` |
+| TC-RL-18 | tests/robot_lab/test_tc_rl_decision.py | Passed — detection inventory to selected target |
+| TC-RL-19 | tests/robot_lab/test_tc_rl_grasp.py | Passed — detected location to valid grasp plan |
+| TC-RL-20 | tests/robot_lab/test_tc_rl_pick.py | Passed — complete mock camera-to-simulated-pick |
+| TC-RL-21 | tests/robot_lab/test_tc_rl_ui.py | Passed — Robot Lab screen, nav, JS and CSS |
+| TC-RL-22 | tests/robot_lab/test_tc_rl_ui.py | Passed — inventory API and UI render boxes |
+| TC-RL-23 | tests/robot_lab/test_tc_rl_ui.py | Passed — plan-only never starts motion |
+| TC-RL-24 | tests/robot_lab/test_tc_rl_ui.py | Passed — simulation stop and reset |
+| TC-RL-25 | tests/robot_lab/test_tc_rl_decision.py | Passed — ambiguous target never starts motion |
+| TC-RL-26 | tests/robot_lab/test_tc_rl_decision.py | Passed — second execution refused with a conflict |
+| TC-RL-27 | tests/robot_lab/test_tc_rl_pick.py | Passed — unavailable real model returns 503 |
+| TC-RL-28 | tests/robot_lab/test_tc_rl_perception.py | Passed — lost object keeps identity then `lost` |
+| TC-RL-29 | tests/robot_lab/test_tc_rl_perception.py | Passed — homography round trip; degenerate rejected |
+| TC-RL-30 | tests/robot_lab/test_tc_rl_ui.py | Passed — read-only dashboard blocks writes |
+| TC-RL-31 | tests/robot_lab/test_tc_rl_perception.py | Passed — all fixture tools inside the workspace |
+| TC-RL-32 | tests/robot_lab/test_tc_rl_pybullet.py | Skipped — pybullet cannot import (DLL policy) |
+| TC-RL-33 | tests/robot_lab/test_tc_rl_pybullet.py | Skipped — pybullet cannot import (DLL policy) |
 <!-- TEST_TABLE_END -->
 
 `python -m scripts.check_docs` verifies that every test ID in this table maps
@@ -629,6 +663,47 @@ perform any physical motor control.
   no SAM 2, grasp planning, calibration or robot movement in M1; real
   inference was not executed in this workspace (torch DLLs are blocked by an
   Application Control policy). See `docs/perception/M1_TEST_RESULTS.md`.
+
+
+## Robot Lab — perception-driven simulated picking
+
+Robot Lab is a simulation-only extension of EdgeGrip: a simulated 4-DOF arm
+with a three-finger hand observes a workbench, detects tools with the M1
+perception stack (or a labelled mock), selects one target deterministically,
+plans a grasp and a collision-checked joint path, executes it in PyBullet (or
+an offline mock backend) and verifies contact and lift. It never commands
+physical hardware, never uses simulator ground truth for perception or motion,
+and does not change Phase 1–9.
+
+- Screen: **Robot Lab** (`#/robot-lab`) in the existing dashboard; robot and
+  safety controls left, simulated view and task controls centre, camera and
+  object inventory right, task timeline and latency at the bottom.
+- Engine: `src/edgegrip/robot_lab/` (config, perception adapters, calibration,
+  tracking, inventory, decision engine, grasp, motion, safety, task store,
+  backend, API). Docs: `docs/robot_lab/`.
+- Modes (`ROBOT_LAB_*` env vars): `ROBOT_LAB_PERCEPTION=mock|grounding_dino|simulator_rgb`,
+  `ROBOT_LAB_BACKEND=auto|pybullet|mock`,
+  `ROBOT_LAB_AUTONOMY=OBSERVE_ONLY|PLAN_ONLY|ASSISTED|AUTO_SIMULATION`
+  (default `OBSERVE_ONLY`). Motion requires `PLAN_ONLY` or higher; execution
+  requires `ASSISTED` with approval or `AUTO_SIMULATION`.
+- Run: `python -m ui --port 8080`, open `http://127.0.0.1:8080/#/robot-lab`.
+  With PyBullet installed the camera render and motion use physics; otherwise
+  the dashboard uses the deterministic mock backend and says so.
+- Demo: **Run perception** → instruction `Pick the screwdriver.` →
+  **Create task** → **Plan grasp** → **Approve + execute**. The bottom timeline
+  shows state transitions, contacts and the measured lift.
+- API: `GET /api/robot-lab/status|scene|frame|objects|tasks`,
+  `POST /api/robot-lab/perception/run|tasks|tasks/{id}/plan|tasks/{id}/execute|stop|pause|resume|reset|mode`.
+  See `docs/robot_lab/API.md`.
+- Tests: `python -m pytest tests/robot_lab -q -m "not pybullet"` (31 offline
+  tests, mock backend, no model download). Two additional PyBullet integration
+  tests are marked `pybullet` and skip when the package cannot import.
+- Honest limits: the arm is a 4-DOF approximation (no independent wrist yaw);
+  RGB-only perception gives table-plane coordinates, not depth; tool heights
+  and handle widths are catalog priors; a simulated lift is not evidence of a
+  real grasp. In this workspace PyBullet and torch are blocked by an
+  Application Control policy, so the PyBullet backend and real model were not
+  executed here. See `docs/robot_lab/TEST_RESULTS.md`.
 
 
 ## Simulation prototype (PyBullet)

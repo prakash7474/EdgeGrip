@@ -36,6 +36,8 @@ from edgegrip.decisions.log import DECIDERS, OUTCOMES
 from edgegrip.models.registry import ModelRegistryError
 from edgegrip.providers.manager import ProviderManager
 from edgegrip.providers.registry import RegistryError
+from edgegrip.robot_lab.api import create_robot_lab_router
+from edgegrip.robot_lab.engine import RobotLabEngine
 from ui.console import (
     DEMO_BANNER,
     DemoConsole,
@@ -201,6 +203,7 @@ def create_app(
     audit_path: str | Path | None = None,
     manifest_path: str | Path | None = None,
     decision_log_path: str | Path | None = None,
+    robot_lab: Any = None,
 ) -> FastAPI:
     """Build the console application.
 
@@ -216,6 +219,10 @@ def create_app(
             Origin/Sec-Fetch-*; ``always`` enforces it for every unsafe method.
         allowed_hosts: Extra Host header names (required for a remote bind).
         audit_path: Override the append-only write audit log path.
+        robot_lab: Optional Robot Lab engine for tests. When omitted, the
+            engine is built from ``ROBOT_LAB_*`` environment settings on the
+            first request to ``/api/robot-lab/*``; it never starts PyBullet at
+            app startup.
     """
     resolved_token = (token if token is not None else os.getenv("API_TOKEN", "")).strip()
     parsed_mocks = parse_mock_providers(mock_providers or [])
@@ -253,6 +260,14 @@ def create_app(
     app.state.console = console
     app.state.security = policy
     app.state.read_only = policy.read_only
+    app.state.robot_lab = robot_lab
+
+    def provide_robot_lab() -> RobotLabEngine:
+        if app.state.robot_lab is None:
+            app.state.robot_lab = RobotLabEngine()
+        return app.state.robot_lab
+
+    app.include_router(create_robot_lab_router(provide_robot_lab))
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):

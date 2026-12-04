@@ -1,0 +1,116 @@
+<?xml version="1.0"?>
+<robot name="edgegrip_robot_lab_arm_4dof">
+  <!-- Configurable 4-DOF industrial arm approximation with a three-finger hand.
+       Positive pitch joints rotate about -Y, so positive angles lift the link
+       in +Z, matching edgegrip.robot_lab.motion.kinematics. This is a
+       simulation model, not a model of the user's future physical arm. -->
+  <material name="dark"><color rgba="0.16 0.19 0.23 1"/></material>
+  <material name="blue"><color rgba="0.12 0.40 0.72 1"/></material>
+  <material name="rubber"><color rgba="0.10 0.10 0.10 1"/></material>
+  <material name="steel"><color rgba="0.62 0.66 0.70 1"/></material>
+
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0.025"/><mass value="4.0"/>
+      <inertia ixx="0.012" ixy="0" ixz="0" iyy="0.012" iyz="0" izz="0.022"/></inertial>
+    <visual><origin xyz="0 0 0.025"/><geometry><cylinder radius="0.09" length="0.05"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0 0 0.025"/><geometry><cylinder radius="0.09" length="0.05"/></geometry></collision>
+  </link>
+
+  <link name="column_link">
+    <inertial><origin xyz="0 0 0.15"/><mass value="2.4"/>
+      <inertia ixx="0.018" ixy="0" ixz="0" iyy="0.018" iyz="0" izz="0.005"/></inertial>
+    <visual><origin xyz="0 0 0.15"/><geometry><cylinder radius="0.05" length="0.30"/></geometry><material name="blue"/></visual>
+    <collision><origin xyz="0 0 0.15"/><geometry><cylinder radius="0.05" length="0.30"/></geometry></collision>
+  </link>
+  <joint name="base_yaw" type="revolute">
+    <parent link="base_link"/><child link="column_link"/>
+    <origin xyz="0 0 0.05" rpy="0 0 0"/><axis xyz="0 0 1"/>
+    <limit lower="-3.1416" upper="3.1416" effort="80" velocity="1.2"/>
+    <dynamics damping="1.0" friction="0.1"/>
+  </joint>
+
+  <link name="upper_arm_link">
+    <inertial><origin xyz="0.15 0 0"/><mass value="1.5"/>
+      <inertia ixx="0.0005" ixy="0" ixz="0" iyy="0.0113" iyz="0" izz="0.0113"/></inertial>
+    <visual><origin xyz="0.15 0 0"/><geometry><box size="0.30 0.05 0.05"/></geometry><material name="steel"/></visual>
+    <collision><origin xyz="0.15 0 0"/><geometry><box size="0.30 0.05 0.05"/></geometry></collision>
+  </link>
+  <joint name="shoulder_pitch" type="revolute">
+    <parent link="column_link"/><child link="upper_arm_link"/>
+    <origin xyz="0 0 0.30" rpy="0 0 0"/><axis xyz="0 -1 0"/>
+    <limit lower="-2.70" upper="0.90" effort="120" velocity="1.0"/>
+    <dynamics damping="1.0" friction="0.1"/>
+  </joint>
+
+  <link name="forearm_link">
+    <inertial><origin xyz="0.145 0 0"/><mass value="1.1"/>
+      <inertia ixx="0.0003" ixy="0" ixz="0" iyy="0.0078" iyz="0" izz="0.0078"/></inertial>
+    <visual><origin xyz="0.145 0 0"/><geometry><box size="0.29 0.045 0.045"/></geometry><material name="steel"/></visual>
+    <collision><origin xyz="0.145 0 0"/><geometry><box size="0.29 0.045 0.045"/></geometry></collision>
+  </link>
+  <joint name="elbow_pitch" type="revolute">
+    <parent link="upper_arm_link"/><child link="forearm_link"/>
+    <origin xyz="0.30 0 0" rpy="0 0 0"/><axis xyz="0 -1 0"/>
+    <limit lower="-0.20" upper="2.70" effort="100" velocity="1.2"/>
+    <dynamics damping="0.8" friction="0.1"/>
+  </joint>
+
+  <link name="wrist_link">
+    <inertial><origin xyz="0.03 0 0"/><mass value="0.5"/>
+      <inertia ixx="0.0004" ixy="0" ixz="0" iyy="0.0005" iyz="0" izz="0.0005"/></inertial>
+    <visual><origin xyz="0.03 0 0"/><geometry><box size="0.06 0.10 0.03"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0.03 0 0"/><geometry><box size="0.06 0.10 0.03"/></geometry></collision>
+  </link>
+  <joint name="wrist_pitch" type="revolute">
+    <parent link="forearm_link"/><child link="wrist_link"/>
+    <origin xyz="0.29 0 0" rpy="0 0 0"/><axis xyz="0 -1 0"/>
+    <limit lower="-3.10" upper="3.10" effort="40" velocity="1.6"/>
+    <dynamics damping="0.3" friction="0.05"/>
+  </joint>
+
+  <!-- Three fingers at 120 degree spacing around the tool axis (+X). -->
+  <link name="finger_0_link">
+    <inertial><origin xyz="0.0275 0 0"/><mass value="0.05"/>
+      <inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00004" iyz="0" izz="0.00004"/></inertial>
+    <visual><origin xyz="0.0275 0 0"/><geometry><box size="0.055 0.012 0.012"/></geometry><material name="blue"/></visual>
+    <collision><origin xyz="0.0275 0 0"/><geometry><box size="0.055 0.012 0.012"/></geometry></collision>
+    <visual><origin xyz="0.052 0 0"/><geometry><box size="0.012 0.014 0.014"/></geometry><material name="rubber"/></visual>
+    <collision><origin xyz="0.052 0 0"/><geometry><box size="0.012 0.014 0.014"/></geometry></collision>
+  </link>
+  <joint name="finger_0_slide" type="prismatic">
+    <parent link="wrist_link"/><child link="finger_0_link"/>
+    <origin xyz="0.05 0 0.045" rpy="0 0 0"/><axis xyz="0 0 -1"/>
+    <limit lower="0" upper="0.042" effort="25" velocity="0.10"/>
+    <dynamics damping="0.1" friction="0.02"/>
+  </joint>
+
+  <link name="finger_1_link">
+    <inertial><origin xyz="0.0275 0 0"/><mass value="0.05"/>
+      <inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00004" iyz="0" izz="0.00004"/></inertial>
+    <visual><origin xyz="0.0275 0 0"/><geometry><box size="0.055 0.012 0.012"/></geometry><material name="blue"/></visual>
+    <collision><origin xyz="0.0275 0 0"/><geometry><box size="0.055 0.012 0.012"/></geometry></collision>
+    <visual><origin xyz="0.052 0 0"/><geometry><box size="0.012 0.014 0.014"/></geometry><material name="rubber"/></visual>
+    <collision><origin xyz="0.052 0 0"/><geometry><box size="0.012 0.014 0.014"/></geometry></collision>
+  </link>
+  <joint name="finger_1_slide" type="prismatic">
+    <parent link="wrist_link"/><child link="finger_1_link"/>
+    <origin xyz="0.05 -0.039 -0.0225" rpy="0 0 0"/><axis xyz="0 0.866 0.5"/>
+    <limit lower="0" upper="0.042" effort="25" velocity="0.10"/>
+    <dynamics damping="0.1" friction="0.02"/>
+  </joint>
+
+  <link name="finger_2_link">
+    <inertial><origin xyz="0.0275 0 0"/><mass value="0.05"/>
+      <inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00004" iyz="0" izz="0.00004"/></inertial>
+    <visual><origin xyz="0.0275 0 0"/><geometry><box size="0.055 0.012 0.012"/></geometry><material name="blue"/></visual>
+    <collision><origin xyz="0.0275 0 0"/><geometry><box size="0.055 0.012 0.012"/></geometry></collision>
+    <visual><origin xyz="0.052 0 0"/><geometry><box size="0.012 0.014 0.014"/></geometry><material name="rubber"/></visual>
+    <collision><origin xyz="0.052 0 0"/><geometry><box size="0.012 0.014 0.014"/></geometry></collision>
+  </link>
+  <joint name="finger_2_slide" type="prismatic">
+    <parent link="wrist_link"/><child link="finger_2_link"/>
+    <origin xyz="0.05 0.039 -0.0225" rpy="0 0 0"/><axis xyz="0 -0.866 0.5"/>
+    <limit lower="0" upper="0.042" effort="25" velocity="0.10"/>
+    <dynamics damping="0.1" friction="0.02"/>
+  </joint>
+</robot>
