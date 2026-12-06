@@ -185,12 +185,12 @@ def test_tc9_1_shell_has_navigation_environment_and_demo_banner(demo_server):
     assert '/static/app.js' in text
     assert '<meta name="csrf-token" content="' in text
     assert not any(f'src="http' in text for _ in [0])
-    for route in ("home", "providers", "models", "robot-lab", "decisions", "tree",
+    for route in ("home", "providers", "fleet", "models", "robot-lab", "decisions", "tree",
                   "savings", "routing", "runs", "evidence", "alerts", "reports",
                   "settings", "help"):
         assert f'data-route="{route}"' in text
     screen_count = text.count('data-screen="')
-    assert screen_count == 14  # including Robot Lab
+    assert screen_count == 15  # including Robot Lab and Fleet
     assert text.count("data-env") == screen_count  # one environment label per screen
     assert text.count('data-synthetic') == screen_count  # implemented screens carry the badge
 

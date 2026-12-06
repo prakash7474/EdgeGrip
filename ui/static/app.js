@@ -5,7 +5,7 @@
   const TOKEN_KEY = "edgegrip-ui-token";
   const BANNER_TEXT = "SIMULATED DATA - NOT A MEASUREMENT";
   const ROUTES = [
-    "home", "providers", "models", "robot-lab", "decisions",
+    "home", "providers", "fleet", "models", "robot-lab", "decisions",
     "tree", "savings", "routing", "runs", "evidence",
     "alerts", "reports", "settings", "help",
   ];
@@ -31,6 +31,13 @@
     robotLabWired: false,
     robotLabFrameLoading: false,
     robotLabFrameUrl: null,
+    fleet: null,
+    fleetMachineId: "",
+    fleetJobId: "",
+    fleetWired: false,
+    fleetEditing: "",
+    fleetFingerprint: "",
+    fleetPoll: null,
   };
 
   const authHeaders = (extra = {}) => {
@@ -152,15 +159,16 @@
   const applySession = (session) => {
     state.session = session;
     state.csrf = session.csrf_token || state.csrf;
+    document.body.hidden = false; // never let a badge selector hide the whole shell
     const label = session.environment?.label || (session.demo ? "demo" : "unknown");
     ensureDemoBanner(session);
     $("env-pill").textContent = `environment: ${label}`;
     $("env-pill").className = `pill${session.synthetic ? " warn" : ""}`;
     $("env-pill").title = session.environment?.source || "";
-    for (const element of document.querySelectorAll("[data-env]")) {
+    for (const element of document.querySelectorAll("[data-env]:not(body)")) {
       element.textContent = `environment: ${label}`;
     }
-    for (const element of document.querySelectorAll("[data-synthetic]")) {
+    for (const element of document.querySelectorAll("[data-synthetic]:not(body)")) {
       element.hidden = !session.synthetic;
     }
     $("readonly-pill").hidden = !session.read_only;
@@ -211,6 +219,10 @@
     }
     document.title = `EdgeGrip console · ${route}`;
     setScreenStatus(`${route} screen`);
+    if (route !== "fleet") {
+      clearTimeout(state.fleetPoll);
+      state.fleetPoll = null;
+    }
     loadRoute(route);
   };
 
@@ -218,6 +230,7 @@
     try {
       if (route === "home") await loadHome();
       else if (route === "providers") await loadProviders();
+      else if (route === "fleet") await loadFleet();
       else if (route === "models") await loadModels();
       else if (route === "robot-lab") await loadRobotLab();
       else if (route === "decisions") await loadDecisions();
@@ -1234,6 +1247,23 @@
       addText(tr, "td", p.note || "—");
       rows.appendChild(tr);
     }
+    try {
+      const fleet = await api("/api/fleet/evidence");
+      const fleetRows = $("fleet-evidence-rows");
+      fleetRows.replaceChildren();
+      $("fleet-evidence-empty").hidden = (fleet.deploys || []).length > 0;
+      for (const deploy of fleet.deploys || []) {
+        const tr = document.createElement("tr");
+        addText(tr, "td", deploy.job_id);
+        addText(tr, "td", deploy.machine_id);
+        addText(tr, "td", deploy.kind);
+        addText(tr, "td", deploy.verified ? "verified" : "unverified");
+        addText(tr, "td", deploy.status);
+        fleetRows.appendChild(tr);
+      }
+    } catch (error) {
+      $("fleet-evidence-source").textContent = `Fleet evidence unavailable: ${error.message}`;
+    }
   };
 
   const loadAlerts = async () => {
@@ -1841,6 +1871,384 @@
     window.addEventListener("resize", () => {
       if (state.lastLatency) drawChart(state.lastLatency);
     });
+  };
+
+  // ------------------------------------------------------------- fleet view
+  const fleetBytes = (value) => {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number <= 0) return "—";
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let amount = number;
+    let index = 0;
+    while (amount >= 1024 && index < units.length - 1) { amount /= 1024; index += 1; }
+    return `${amount.toFixed(index ? 1 : 0)} ${units[index]}`;
+  };
+
+  const fleetMessage = (text, kind = "") => {
+    const element = $("fleet-message");
+    if (!element) return;
+    element.textContent = text;
+    element.className = `control-message${kind ? ` ${kind}` : ""}`;
+  };
+
+  const fleetMachine = () => (state.fleet?.machines || []).find((m) => m.id === state.fleetMachineId) || null;
+
+  const FLEET_HELP = {
+    aws: "AWS: default user ec2-user (Amazon Linux) or ubuntu (Ubuntu AMI). The key is the .pem/.rsa key pair you downloaded. Restrict ports 22 and 8001 in the security group to YOUR_IP/32. GPU instances (g5/p3) need a Service Quotas increase.",
+    azure: "Azure: default user azureuser. The public key is in ~/.ssh on the VM; keep the private key local. Restrict 22 and 8001 in the NSG to YOUR_IP/32. GPU sizes (NCasT4_v3, NVadsA10_v5) need a regional vCPU quota.",
+    gcp: "GCP: the default user is the Google account that created the VM, or a user you add via metadata SSH keys. Restrict 22 and 8001 with a VPC firewall rule for YOUR_IP/32. GPU quota (L4/A100) is requested per region in IAM quotas.",
+    local: "Local: no SSH and no host key. The same allowlisted runbook runs against Docker on this workstation.",
+    other: "Other host: add the console's public key to the deploy user, restrict 22 and 8001 to your address, and confirm the host-key fingerprint before connecting.",
+  };
+
+  const fleetJob = () => {
+    const jobs = state.fleet?.jobs || [];
+    return jobs.find((job) => job.job_id === state.fleetJobId) || jobs[0] || null;
+  };
+
+  const fillFleetForm = (machine) => {
+    if (!machine) return;
+    state.fleetEditing = machine.id;
+    $("fleet-name").value = machine.name || "";
+    $("fleet-host").value = machine.host || "";
+    $("fleet-port").value = machine.port || 22;
+    $("fleet-user").value = machine.user || "edgegrip";
+    $("fleet-key").value = machine.key_path || "";
+    $("fleet-tag").value = machine.tag || "other";
+    $("fleet-region").value = machine.region || "";
+    $("fleet-notes").value = machine.notes || "";
+    $("fleet-add").textContent = "Save changes";
+    $("fleet-cancel-edit").hidden = false;
+  };
+
+  const resetFleetForm = () => {
+    state.fleetEditing = "";
+    $("fleet-machine-form").reset();
+    $("fleet-port").value = 22;
+    $("fleet-user").value = "edgegrip";
+    $("fleet-tag").value = "other";
+    $("fleet-add").textContent = "Add machine";
+    $("fleet-cancel-edit").hidden = true;
+  };
+
+  const renderFleet = () => {
+    const data = state.fleet;
+    if (!data) return;
+    const readOnly = Boolean(state.session?.read_only);
+    const machines = data.machines || [];
+    const table = $("fleet-machines");
+    table.replaceChildren();
+    $("fleet-machines-empty").hidden = machines.length > 0;
+    for (const machine of machines) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", machine.name);
+      addText(tr, "td", machine.tag);
+      addText(tr, "td", `${machine.host}:${machine.port}`);
+      const stateCell = document.createElement("td");
+      const status = machine.monitor.available
+        ? (machine.monitor.stale ? "stale" : "online")
+        : (machine.monitor.sampled_at ? "unreachable" : "never sampled");
+      addText(stateCell, "span", status,
+        `fleet-state-${status === "online" ? "ok" : status === "stale" ? "stale" : "down"}`);
+      tr.appendChild(stateCell);
+      const actions = document.createElement("td");
+      const select = document.createElement("button");
+      select.className = "button ghost row-action";
+      select.type = "button";
+      select.textContent = "Select";
+      select.addEventListener("click", () => {
+        state.fleetMachineId = machine.id;
+        state.fleetJobId = "";
+        state.fleetFingerprint = "";
+        renderFleet();
+      });
+      const edit = document.createElement("button");
+      edit.className = "button ghost row-action";
+      edit.type = "button";
+      edit.textContent = "Edit";
+      edit.disabled = readOnly;
+      edit.addEventListener("click", () => fillFleetForm(machine));
+      const remove = document.createElement("button");
+      remove.className = "button danger row-action";
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.disabled = readOnly || machine.local;
+      remove.addEventListener("click", () => fleetRemove(machine));
+      actions.append(select, document.createTextNode(" "), edit, document.createTextNode(" "), remove);
+      tr.appendChild(actions);
+      if (machine.id === state.fleetMachineId) tr.classList.add("selected-row");
+      table.appendChild(tr);
+    }
+
+    const selected = fleetMachine();
+    $("fleet-selected").textContent = selected
+      ? `${selected.name} · ${selected.user}@${selected.host}:${selected.port}`
+      : "select a machine";
+    $("fleet-fingerprint").textContent = state.fleetFingerprint
+      ? `Fingerprint ${state.fleetFingerprint} — confirm to save it.`
+      : (selected?.key_path ? `key path: ${selected.key_path}` : "uses ssh-agent (no key path set)");
+    $("fleet-trust").hidden = !state.fleetFingerprint;
+    const monitor = selected?.monitor || {};
+    $("fleet-last-seen").textContent = monitor.sampled_at
+      ? `sampled ${formatTime(new Date(monitor.sampled_at * 1000).toISOString())}`
+      : "not sampled";
+    $("fleet-cpu").textContent = monitor.cpu_percent == null ? "—" : `${monitor.cpu_percent}%`;
+    $("fleet-memory").textContent = monitor.memory?.available
+      ? `${monitor.memory.percent}% · ${fleetBytes(monitor.memory.used_bytes)} / ${fleetBytes(monitor.memory.total_bytes)}`
+      : (monitor.memory?.reason || "—");
+    $("fleet-disk").textContent = monitor.disk?.available
+      ? `${monitor.disk.percent}% of ${fleetBytes(monitor.disk.total_bytes)}`
+      : (monitor.disk?.reason || "—");
+    $("fleet-gpu-remote").textContent = monitor.gpu?.available
+      ? monitor.gpu.gpus.map((gpu) => `${gpu.name} ${gpu.utilization_percent}%`).join(" · ")
+      : (monitor.gpu?.reason || "—");
+    $("fleet-uptime").textContent = monitor.uptime_hours == null ? "—" : `${monitor.uptime_hours} h`;
+    $("fleet-containers").textContent = (monitor.containers || []).length
+      ? `${monitor.containers.length} running` : (monitor.docker_error || "none");
+
+    const localGpu = data.local_gpu || {};
+    $("fleet-local-gpu").textContent = localGpu.available
+      ? localGpu.gpus.map((gpu) => `${gpu.name}: ${gpu.memory_used_mb}/${gpu.memory_total_mb} MiB, ${gpu.utilization_percent}%`).join(" · ")
+      : (localGpu.reason || "no NVIDIA GPU detected");
+
+    const alerts = $("fleet-alerts");
+    alerts.replaceChildren();
+    const rows = selected ? selected.alerts : data.alerts;
+    if (!rows.length) addText(alerts, "li", "no active alerts", "muted");
+    for (const alert of rows) addText(alerts, "li", `${alert.code}: ${alert.message}`, alert.severity);
+
+    const hours = selected?.monitor?.uptime_hours;
+    $("fleet-banner").textContent = hours != null
+      ? `${selected.name}: running for ${hours} hours — ${data.price_note}`
+      : `${data.cost_reminder || "uptime not sampled yet"} — ${data.price_note}`;
+    const tag = selected?.tag || $("fleet-tag").value;
+    $("fleet-help").textContent = FLEET_HELP[tag] || FLEET_HELP.other;
+
+    const job = fleetJob();
+    $("fleet-job-state").textContent = job
+      ? `${job.job_id} · ${job.status}${job.verified ? " · verified" : ""}` : "no job";
+    const steps = $("fleet-steps");
+    steps.replaceChildren();
+    for (const step of job?.steps || []) {
+      const box = document.createElement("div");
+      box.className = `step ${step.status}`;
+      addText(box, "strong", `${step.title || step.id}`);
+      addText(box, "span", `${step.id} · ${step.status}${step.duration_ms ? ` · ${step.duration_ms} ms` : ""}`);
+      if (step.detail) addText(box, "span", step.detail);
+      steps.appendChild(box);
+    }
+    const jobs = $("fleet-jobs");
+    jobs.replaceChildren();
+    for (const row of data.jobs || []) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", row.job_id);
+      addText(tr, "td", row.machine_id);
+      addText(tr, "td", row.kind);
+      addText(tr, "td", row.status);
+      addText(tr, "td", row.verified ? "yes" : "no");
+      addText(tr, "td", formatTime(new Date(row.updated_at * 1000).toISOString()));
+      const cell = document.createElement("td");
+      if (row.status === "running") {
+        const cancel = document.createElement("button");
+        cancel.className = "button danger row-action";
+        cancel.type = "button";
+        cancel.textContent = "Cancel";
+        cancel.disabled = readOnly;
+        cancel.addEventListener("click", () => fleetCancel(row.job_id));
+        cell.appendChild(cancel);
+      }
+      tr.appendChild(cell);
+      tr.addEventListener("click", () => { state.fleetJobId = row.job_id; renderFleet(); });
+      jobs.appendChild(tr);
+    }
+
+    for (const button of [$("fleet-add"), $("fleet-deploy"), $("fleet-rollback"),
+                          $("fleet-stop"), $("fleet-scan"), $("fleet-test"), $("fleet-trust")]) {
+      if (button) button.disabled = readOnly;
+    }
+  };
+
+  const loadFleet = async () => {
+    wireFleet();
+    try {
+      state.fleet = await api("/api/fleet/status");
+      const machine = fleetMachine();
+      if (!machine && state.fleet.machines?.length) {
+        state.fleetMachineId = state.fleet.machines[0].id;
+      }
+      renderFleet();
+      const running = (state.fleet.jobs || []).some((job) => job.status === "running");
+      clearTimeout(state.fleetPoll);
+      if (running) state.fleetPoll = setTimeout(loadFleet, 1500);
+    } catch (error) {
+      fleetMessage(`Fleet unavailable: ${error.message}`, "error");
+    }
+  };
+
+  const fleetRemove = async (machine) => {
+    if (!window.confirm(`Remove ${machine.name}? The SSH known-hosts key stays on disk.`)) return;
+    try {
+      await api(`/api/fleet/machines/${encodeURIComponent(machine.id)}?confirm=true`, { method: "DELETE" });
+      if (state.fleetMachineId === machine.id) state.fleetMachineId = "";
+      fleetMessage(`${machine.name} removed.`, "ok");
+      await loadFleet();
+    } catch (error) {
+      fleetMessage(`Remove failed: ${error.message}`, "error");
+    }
+  };
+
+  const fleetScan = async () => {
+    const machine = fleetMachine();
+    if (!machine) { fleetMessage("Select a machine first.", "error"); return; }
+    try {
+      const scan = await postJson(`/api/fleet/machines/${encodeURIComponent(machine.id)}/scan`, {});
+      const first = (scan.keys || [])[0];
+      state.fleetFingerprint = first?.fingerprint || "";
+      fleetMessage(first
+        ? `Host key ${first.key_type}: ${first.fingerprint}${first.known ? " (already trusted)" : " — confirm it before connecting"}`
+        : "The local machine has no SSH host key.", first ? "ok" : "");
+      renderFleet();
+    } catch (error) {
+      fleetMessage(`Scan failed: ${error.message}`, "error");
+    }
+  };
+
+  const fleetTest = async (trust = false) => {
+    const machine = fleetMachine();
+    if (!machine) { fleetMessage("Select a machine first.", "error"); return; }
+    try {
+      const body = trust && state.fleetFingerprint
+        ? { fingerprint: state.fleetFingerprint, trust: true } : {};
+      const result = await postJson(`/api/fleet/machines/${encodeURIComponent(machine.id)}/test`, body);
+      state.fleetFingerprint = "";
+      fleetMessage(result.local ? "Local runbook is reachable." : "SSH connection verified.", "ok");
+      await loadFleet();
+    } catch (error) {
+      fleetMessage(`Connection test: ${error.message}`, "error");
+    }
+  };
+
+  const fleetDeploy = async () => {
+    const machine = fleetMachine();
+    if (!machine) { fleetMessage("Select a machine first.", "error"); return; }
+    const image = $("fleet-image").value.trim();
+    if (!image) { fleetMessage("A digest-pinned image is required.", "error"); return; }
+    if (!window.confirm(`Deploy ${image} to ${machine.name}? This only changes the remote simulation container.`)) return;
+    try {
+      const data = await postJson(`/api/fleet/machines/${encodeURIComponent(machine.id)}/deploy`, {
+        image,
+        container: $("fleet-container").value.trim(),
+        port: Number($("fleet-deploy-port").value),
+        gpu: $("fleet-gpu").checked,
+        model_id: $("fleet-model").value.trim(),
+        confirm: true,
+      });
+      state.fleetJobId = data.job.job_id;
+      fleetMessage(`Deploy started: ${data.job.job_id}`, "ok");
+      await loadFleet();
+    } catch (error) {
+      fleetMessage(`Deploy failed: ${error.message}`, "error");
+    }
+  };
+
+  const fleetRollback = async () => {
+    const machine = fleetMachine();
+    if (!machine) { fleetMessage("Select a machine first.", "error"); return; }
+    if (!window.confirm(`Restore the previous container on ${machine.name}?`)) return;
+    try {
+      const data = await postJson(`/api/fleet/machines/${encodeURIComponent(machine.id)}/rollback`, { confirm: true });
+      state.fleetJobId = data.job.job_id;
+      fleetMessage(`Rollback started: ${data.job.job_id}`, "ok");
+      await loadFleet();
+    } catch (error) {
+      fleetMessage(`Rollback failed: ${error.message}`, "error");
+    }
+  };
+
+  const fleetStop = async () => {
+    const machine = fleetMachine();
+    if (!machine) { fleetMessage("Select a machine first.", "error"); return; }
+    if (!window.confirm(`Stop the inference container on ${machine.name}?`)) return;
+    try {
+      await postJson(`/api/fleet/machines/${encodeURIComponent(machine.id)}/stop`, { confirm: true });
+      fleetMessage("Container stopped.", "ok");
+      await loadFleet();
+    } catch (error) {
+      fleetMessage(`Stop failed: ${error.message}`, "error");
+    }
+  };
+
+  const fleetPrepare = async () => {
+    const machine = fleetMachine();
+    if (!machine) { fleetMessage("Select a machine first.", "error"); return; }
+    try {
+      const data = await postJson(`/api/fleet/machines/${encodeURIComponent(machine.id)}/prepare-vm`, {});
+      const script = $("fleet-script");
+      script.textContent = data.script;
+      script.hidden = false;
+      fleetMessage("Reviewed script shown below; the dashboard does not run root installs.", "ok");
+    } catch (error) {
+      fleetMessage(`Prepare VM failed: ${error.message}`, "error");
+    }
+  };
+
+  const fleetCancel = async (jobId) => {
+    try {
+      await postJson(`/api/fleet/jobs/${encodeURIComponent(jobId)}/cancel`, {});
+      fleetMessage(`Cancellation requested for ${jobId}.`, "ok");
+      await loadFleet();
+    } catch (error) {
+      fleetMessage(`Cancel failed: ${error.message}`, "error");
+    }
+  };
+
+  const wireFleet = () => {
+    if (state.fleetWired) return;
+    state.fleetWired = true;
+    $("fleet-refresh").addEventListener("click", () => {
+      const machine = fleetMachine();
+      if (machine) postJson(`/api/fleet/machines/${encodeURIComponent(machine.id)}/monitor`, {})
+        .then(() => loadFleet()).catch((error) => fleetMessage(`Refresh failed: ${error.message}`, "error"));
+      else loadFleet();
+    });
+    $("fleet-machine-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (state.session?.read_only) { fleetMessage("Read-only console: writes are disabled.", "error"); return; }
+      const body = {
+        name: $("fleet-name").value.trim(),
+        host: $("fleet-host").value.trim(),
+        port: Number($("fleet-port").value),
+        user: $("fleet-user").value.trim(),
+        key_path: $("fleet-key").value.trim(),
+        tag: $("fleet-tag").value,
+        region: $("fleet-region").value.trim(),
+        notes: $("fleet-notes").value.trim(),
+      };
+      try {
+        const path = state.fleetEditing
+          ? `/api/fleet/machines/${encodeURIComponent(state.fleetEditing)}` : "/api/fleet/machines";
+        const method = state.fleetEditing ? "PUT" : "POST";
+        const data = await api(path, { method, body });
+        state.fleetMachineId = data.id || state.fleetMachineId;
+        resetFleetForm();
+        fleetMessage("Machine saved.", "ok");
+        await loadFleet();
+      } catch (error) {
+        fleetMessage(`Save failed: ${error.message}`, "error");
+      }
+    });
+    $("fleet-cancel-edit").addEventListener("click", resetFleetForm);
+    $("fleet-tag").addEventListener("change", () => {
+      const tag = $("fleet-tag").value;
+      $("fleet-help").textContent = FLEET_HELP[tag] || FLEET_HELP.other;
+    });
+    $("fleet-scan").addEventListener("click", fleetScan);
+    $("fleet-test").addEventListener("click", () => fleetTest(false));
+    $("fleet-trust").addEventListener("click", () => fleetTest(true));
+    $("fleet-deploy").addEventListener("click", fleetDeploy);
+    $("fleet-rollback").addEventListener("click", fleetRollback);
+    $("fleet-stop").addEventListener("click", fleetStop);
+    $("fleet-prepare").addEventListener("click", fleetPrepare);
   };
 
   // ---------------------------------------------------------------- startup

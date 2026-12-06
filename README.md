@@ -59,16 +59,17 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | **7 — provider registry and adapters** | Yes | Yes — synthetic or fake-agent tests only: inline-secret rejection, auth headers, per-request SigV4 signing, task-id body checks, local_only routing, 401/403/429 handling, management API and Providers screen | **No real AWS/Azure/GCP account or endpoint.** SigV4 was signed with fake credentials against a local fake server; managed adapters were tested against a local JSON server. No hosted endpoint was called. |
 | **8 — registry, decision log, cascade, bandit** | Yes | Yes — synthetic or fake-agent tests only: hash/pickle rejection, pinned-version filtering, log retention/hash-only images, validation-split Wilson confidence, novelty guards, safetensors reload, escalation, shadow/audit/drift, retraining on audit rows, deadline-aware bandit, reward-unit config and replay caveat | **No real VLM, token bill or factory outcome.** The agent is `DeterministicFakeAgent`; log rows are synthetic; bandit replay uses synthetic per-provider outcomes. Those cases are skipped, not passed. |
 | **9 — unified web console** | Partial — milestones 1–2: app shell, Home, Providers, Models and Decisions. Milestones 3–4 (tree, savings, routing, runs, evidence) are labelled placeholders. | Yes — demo APIs, checklist, provider registry (CRUD, confirmation, audit), model pins/hash/rollback, decision filters/labelling, CSRF/Origin/Host checks, read-only mode, secret hygiene, missing-data states | **No real browser automation or live data.** Playwright is not installed, so both screenshot tests skipped. No camera, real provider, Docker broker or physical run was used; milestones 3–4 are not built. |
+| **10 — SSH fleet and one-click deploy** | Yes — machine inventory, host-key confirmation, read-only monitoring, local GPU detection, allowlisted deploy/rollback runbook, provider registration, fleet alerts and screen | Yes — fake SSH transport + API: fingerprint required/changed key, allowlist and parameter validation, token via stdin only, 0600 token file, per-host lock, health-failure rollback, read-only/CSRF/Host, audit, no-secret responses | **No real VM, GPU, cloud account or SSH daemon.** The Docker sshd fixture skipped because the Docker daemon is not running; no real deploy, network latency or GPU value was measured. |
 
 ## Test status
 
 Collected from the repository with `python -m pytest --collect-only -q`
-(246 tests). Statuses below are from the offline run in this workspace on
+(265 tests). Statuses below are from the offline run in this workspace on
 Windows 11 with Python 3.14.5:
 
 ```text
 SKIP_PHASE2_DOCKER_TESTS=1 python -m pytest -q -m "not real_model and not pybullet"
-222 passed, 16 skipped, 8 deselected
+239 passed, 18 skipped, 8 deselected
 ```
 
 <!-- TEST_TABLE_START -->
@@ -211,6 +212,22 @@ SKIP_PHASE2_DOCKER_TESTS=1 python -m pytest -q -m "not real_model and not pybull
 | TC-RL-31 | tests/robot_lab/test_tc_rl_perception.py | Passed — all fixture tools inside the workspace |
 | TC-RL-32 | tests/robot_lab/test_tc_rl_pybullet.py | Skipped — pybullet cannot import (DLL policy) |
 | TC-RL-33 | tests/robot_lab/test_tc_rl_pybullet.py | Skipped — pybullet cannot import (DLL policy) |
+| TC10.1 | tests/phase10/test_tc10_ssh.py | Passed — fingerprint confirmation required; changed key refused |
+| TC10.2 | tests/phase10/test_tc10_ssh.py | Passed — unknown steps and unsafe parameters rejected |
+| TC10.3 | tests/phase10/test_tc10_machines.py | Passed — inventory validation, persistence, duplicate/local guards |
+| TC10.4 | tests/phase10/test_tc10_machines.py | Passed — monitor parsers, alerts, local GPU absence |
+| TC10.5 | tests/phase10/test_tc10_deploy.py | Passed — runbook steps and provider registration |
+| TC10.6 | tests/phase10/test_tc10_deploy.py | Passed — token never in commands, responses, logs or audit |
+| TC10.7 | tests/phase10/test_tc10_deploy.py | Passed — failed health triggers rollback |
+| TC10.8 | tests/phase10/test_tc10_deploy.py | Passed — one action per host |
+| TC10.9 | tests/phase10/test_tc10_api.py | Passed — read-only blocks writes and audits them |
+| TC10.10 | tests/phase10/test_tc10_api.py | Passed — CSRF, Origin and Host checks cover fleet |
+| TC10.11 | tests/phase10/test_tc10_api.py | Passed — fingerprint API confirmation flow |
+| TC10.12 | tests/phase10/test_tc10_ui.py | Passed — Fleet screen renders, same-origin assets |
+| TC10.13 | tests/phase10/test_tc10_api.py | Passed — CRUD, deploy job, evidence, no token leak |
+| TC10.14 | tests/phase10/test_tc10_docker_sshd.py | Skipped — Docker daemon unavailable |
+| TC10.15 | tests/phase10/test_tc10_deploy.py | Passed — local runbook without SSH |
+| TC10.16 | tests/phase10/test_tc10_api.py | Passed — Prepare VM script is reviewed, not executed |
 <!-- TEST_TABLE_END -->
 
 `python -m scripts.check_docs` verifies that every test ID in this table maps
@@ -456,6 +473,33 @@ until the Runs and faults screen lands; the software stop remains labelled
 
 Read [docs/UI.md](docs/UI.md) for the API, data sources and security notes.
 
+## Phase 10 — SSH fleet and one-click deploy
+
+A new **Fleet** screen adds SSH machines, read-only monitoring and a deploy
+runbook. It reuses the console's Host/Origin/CSRF gate, read-only switch,
+confirmation dialogs and `ui_audit` log; there is no second security path.
+
+- **Machines**: host, port, user, key path (or `ssh-agent`), tag, region, notes.
+  Key material and passphrases are never stored, logged or returned. First
+  contact returns the SHA256 host-key fingerprint and requires explicit
+  confirmation; changed keys are refused.
+- **Monitoring**: CPU, memory, disk, uptime, `nvidia-smi` when present, `docker
+  ps`, redacted log tail, last-seen/stale/unreachable states, local GPU card and
+  an uptime-based cost reminder (no price guess).
+- **Deploy**: preflight → digest-pinned pull (fallback `docker save` over SSH) →
+  owner-only env file via stdin → keep previous container → start → `/health` →
+  401 auth check → test inference with measured latency → register `fleet-<id>`
+  in `providers.yaml` with a `secret_env` reference.
+- **Rollback** restores the previous container and re-checks health; a failed
+  health check rolls back automatically. **Prepare VM** only displays a
+  reviewed script; the dashboard never runs root installs.
+- Run it with `python -m ui --port 8080`, then open `#/fleet`. See
+  [docs/FLEET.md](docs/FLEET.md), [docs/SECURITY.md](docs/SECURITY.md) and the
+  existing manual [docs/deploy.md](docs/deploy.md).
+- Tests: `python -m pytest tests/phase10 -q`. The Docker sshd fixture skips with
+  the daemon reason; real AWS/Azure/GCP VMs, real GPUs and real latency were not
+  verified here.
+
 ## Measured results
 
 Every number below is labelled with the environment that produced it. Nothing
@@ -625,7 +669,11 @@ Docker, broker, real-model and hardware commands are documented in
 - [docs/PROVIDERS.md](docs/PROVIDERS.md) — adding each provider type,
   least-privilege roles, Tailscale office setup, TLS/mTLS and rotation.
 - [docs/SECURITY.md](docs/SECURITY.md) — credential references, redaction,
-  rotation and deployment security rules.
+  rotation, deployment security rules and the Phase 10 SSH/token controls.
+- [docs/FLEET.md](docs/FLEET.md) — Phase 10 machine inventory, host-key
+  confirmation, monitoring, deploy/rollback runbook and limitations.
+- [docs/PHASE10_AUDIT.md](docs/PHASE10_AUDIT.md) — what existed before Phase 10
+  and what was deliberately reused or left alone.
 
 
 ## M1 — Industrial tool detection (perception)

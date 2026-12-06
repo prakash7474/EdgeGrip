@@ -33,6 +33,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from edgegrip.decisions.log import DECIDERS, OUTCOMES
+from edgegrip.fleet.api import create_fleet_router
+from edgegrip.fleet.manager import FleetManager
 from edgegrip.models.registry import ModelRegistryError
 from edgegrip.providers.manager import ProviderManager
 from edgegrip.providers.registry import RegistryError
@@ -204,6 +206,7 @@ def create_app(
     manifest_path: str | Path | None = None,
     decision_log_path: str | Path | None = None,
     robot_lab: Any = None,
+    fleet: FleetManager | None = None,
 ) -> FastAPI:
     """Build the console application.
 
@@ -223,6 +226,9 @@ def create_app(
             engine is built from ``ROBOT_LAB_*`` environment settings on the
             first request to ``/api/robot-lab/*``; it never starts PyBullet at
             app startup.
+        fleet: Optional Phase 10 fleet manager for tests. When omitted it is
+            created on the first ``/api/fleet/*`` request, so no SSH, Docker or
+            monitoring work happens at startup.
     """
     resolved_token = (token if token is not None else os.getenv("API_TOKEN", "")).strip()
     parsed_mocks = parse_mock_providers(mock_providers or [])
@@ -268,6 +274,18 @@ def create_app(
         return app.state.robot_lab
 
     app.include_router(create_robot_lab_router(provide_robot_lab))
+
+    app.state.fleet = fleet
+
+    def provide_fleet() -> FleetManager:
+        if app.state.fleet is None:
+            app.state.fleet = FleetManager(
+                provider_manager=provider_manager,
+                audit=policy.audit,
+            )
+        return app.state.fleet
+
+    app.include_router(create_fleet_router(provide_fleet))
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):

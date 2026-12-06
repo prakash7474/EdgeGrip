@@ -118,3 +118,57 @@ endpoint deletion, data access or IAM changes.
   assignments in this document are guidance, not verified tenant state.
 - No audit trail of who changed `providers.yaml`; only the file's own
   permissions and your deployment tooling provide that.
+
+## Phase 10 — fleet SSH and deploys
+
+### SSH keys and host identity
+
+- Authentication is key-based only. A machine record stores a **key path** or
+  uses the ambient `ssh-agent`; the console never opens, copies, stores or logs
+  key contents and has no passphrase field. Unlock a protected key in the agent
+  before using it.
+- `ssh` runs with `BatchMode=yes`, `StrictHostKeyChecking=yes`, a dedicated
+  `logs/fleet/known_hosts`, and `GlobalKnownHostsFile=/dev/null`.
+- First contact is not trusted. The API returns `fingerprint_required` and the
+  UI shows the SHA256 fingerprint; nothing is written to known-hosts until the
+  operator confirms. A mismatch or a changed key is refused with
+  `fingerprint_mismatch` / `host_key_changed`, and the saved entry is kept.
+- The known-hosts file and local token files are created with mode 0600 under
+  `logs/fleet/`, which is not committed.
+
+### Remote commands
+
+- There is no free-form command endpoint. Every remote action is a named step
+  from `edgegrip/fleet/steps.py` with a fixed template; unknown step IDs and
+  unknown parameter keys are rejected.
+- Parameters are validated by type/pattern (digest-pinned image, container
+  name, port 1024–65535, absolute env path, boolean GPU) and shell-quoted.
+  Notes, region and other free text never reach a command.
+- The API token is generated with `secrets.token_urlsafe(32)`, written over SSH
+  **stdin** to `umask 077; cat > <env>` (0600), and passed to the container with
+  `--env-file`; it is never an argument in `ps`, a response, an error message or
+  an audit entry.
+
+### Execution controls
+
+- One non-blocking lock per machine covers monitoring, connection tests,
+  deploy, rollback and stop. A second action gets `409 machine_busy`.
+- Every step has a timeout; cancellation is checked between steps and the job
+  reports `cancelled`. Read-only monitoring retries are bounded; deploy steps do
+  not retry blindly.
+- Every write is already covered by the Phase 9 middleware (Host, Origin, CSRF,
+  read-only, `ui_audit.jsonl`). In addition, each deploy step appends
+  `fleet.deploy.step` with the machine and step ID, never output.
+- Deploy, rollback, stop and remove require `confirm=true`; the API refuses
+  without it even for non-browser clients.
+
+### Network exposure
+
+- The deploy publishes `-p <port>:8001` so the console can reach the container.
+  Phase 5a has no TLS, so the API token and test image cross this hop in clear
+  text. Restrict ports 22 and 8001 to your own address (the Prepare VM script
+  includes commented `ufw` examples) and use non-sensitive test images.
+- HTTP checks set `trust_env = False` so ambient proxy settings cannot redirect
+  a fleet check.
+- The browser only talks to the console origin; there are no CDN or external
+  asset requests.

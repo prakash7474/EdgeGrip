@@ -20,6 +20,8 @@
 
 html, body { margin: 0; padding: 0; }
 
+[hidden] { display: none !important; }
+
 body {
   background:
     radial-gradient(1100px 500px at 15% -10%, #173247 0%, transparent 60%),
@@ -668,3 +670,79 @@ html.light body { background: var(--bg); color: var(--text); }
   .lab-instruction { grid-template-columns: 1fr; }
 }
 .lab-bottom .selected-row, .data-table tr.selected-row { background: rgba(98, 217, 155, .08); }
+
+/* ------------------------------------------------------------- Phase 10 fleet */
+.fleet-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1.1fr 1fr;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.fleet-form { margin-top: .75rem; }
+.fleet-form input[type="number"] { width: 100%; }
+.check-label { display: flex; align-items: center; gap: .45rem; }
+.fleet-script {
+  margin-top: .6rem;
+  padding: .7rem;
+  background: #070b10;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: .78rem;
+  color: var(--ink);
+}
+.metric-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .6rem;
+  margin: .6rem 0 0;
+}
+.metric-grid div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  padding: .45rem .6rem;
+}
+.metric-grid dt { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }
+.metric-grid dd { margin: .15rem 0 0; font-variant-numeric: tabular-nums; }
+.runbook-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: .45rem;
+  margin: .5rem 0 .8rem;
+}
+.runbook-steps .step {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--muted);
+  border-radius: 8px;
+  padding: .45rem .6rem;
+  background: var(--panel-2);
+  font-size: .8rem;
+}
+.runbook-steps .step.ok { border-left-color: var(--ok); }
+.runbook-steps .step.failed { border-left-color: var(--bad); }
+.runbook-steps .step.running { border-left-color: var(--accent); }
+.runbook-steps .step.warning { border-left-color: var(--warn); }
+.runbook-steps .step strong { display: block; font-size: .78rem; }
+.runbook-steps .step span { color: var(--muted); font-size: .72rem; }
+.alert-list { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .82rem; }
+.alert-list li { margin-bottom: .2rem; }
+.alert-list .error { color: var(--bad); }
+.alert-list .warning { color: var(--warn); }
+.fleet-state-ok { color: var(--ok); }
+.fleet-state-stale { color: var(--warn); }
+.fleet-state-down { color: var(--bad); }
+@media (max-width: 1200px) {
+  .fleet-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 800px) {
+  .fleet-grid { grid-template-columns: 1fr; }
+}
+.help-text {
+  margin-top: .5rem;
+  padding: .55rem .65rem;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: .78rem;
+}

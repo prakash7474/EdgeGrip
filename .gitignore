@@ -41,6 +41,7 @@ training/runs/
 *.log
 logs/*.csv
 logs/ui/
+logs/fleet/
 !logs/.gitkeep
 
 # Mosquitto broker runtime state (configuration is committed)

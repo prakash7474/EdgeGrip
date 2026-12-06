@@ -36,6 +36,7 @@
       <ul id="nav-list" class="nav-list">
         <li><a class="nav-link" href="#/home" data-route="home"><span aria-hidden="true">⌂</span> Home</a></li>
         <li><a class="nav-link" href="#/providers" data-route="providers"><span aria-hidden="true">☁</span> Providers</a></li>
+        <li><a class="nav-link" href="#/fleet" data-route="fleet"><span aria-hidden="true">▤</span> Fleet</a></li>
         <li><a class="nav-link" href="#/models" data-route="models"><span aria-hidden="true">▣</span> Models</a></li>
         <li><a class="nav-link" href="#/robot-lab" data-route="robot-lab"><span aria-hidden="true">⌬</span> Robot Lab</a></li>
         <li><a class="nav-link" href="#/decisions" data-route="decisions"><span aria-hidden="true">≡</span> Decisions</a></li>
@@ -187,6 +188,128 @@
             <p class="muted">This is a software stop, <strong>not an emergency stop</strong>. It does not replace a physical e-stop that cuts servo power.</p>
           </div>
           <p id="control-message" class="control-message" role="status" aria-live="polite"></p>
+        </section>
+      </section>
+
+      <!-- =========================================================== FLEET -->
+      <section id="screen-fleet" class="screen" data-screen="fleet" hidden>
+        <div class="screen-head">
+          <div>
+            <h2>Fleet</h2>
+            <p class="screen-sub">SSH machines, read-only monitoring and a one-click simulated deploy runbook.</p>
+          </div>
+          <div class="screen-badges">
+            <span class="badge env-badge" data-env>environment: …</span>
+            <span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span>
+          </div>
+        </div>
+
+        <p id="fleet-banner" class="demo-banner" role="status">No price is estimated here; check your provider billing page.</p>
+
+        <div class="fleet-grid">
+          <section class="panel" aria-labelledby="fleet-machines-title">
+            <div class="panel-head">
+              <h3 id="fleet-machines-title">Machines</h3>
+              <button id="fleet-refresh" class="button ghost" type="button">Refresh</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Name</th><th>Tag</th><th>Host</th><th>State</th><th>Actions</th></tr></thead>
+                <tbody id="fleet-machines"></tbody>
+              </table>
+            </div>
+            <p id="fleet-machines-empty" class="muted" hidden>No machines yet.</p>
+
+            <form id="fleet-machine-form" class="field-grid fleet-form">
+              <label>Name <input id="fleet-name" name="name" required maxlength="80" autocomplete="off"></label>
+              <label>Host <input id="fleet-host" name="host" required maxlength="253" autocomplete="off" placeholder="203.0.113.10"></label>
+              <label>Port <input id="fleet-port" name="port" type="number" min="1" max="65535" value="22"></label>
+              <label>User <input id="fleet-user" name="user" value="edgegrip" maxlength="32" autocomplete="off"></label>
+              <label>Key path <input id="fleet-key" name="key_path" maxlength="500" autocomplete="off" placeholder="C:/Users/me/.ssh/edgegrip"></label>
+              <label>Tag
+                <select id="fleet-tag" name="tag">
+                  <option value="aws">aws</option><option value="azure">azure</option><option value="gcp">gcp</option><option value="other" selected>other</option><option value="local">local</option>
+                </select>
+              </label>
+              <label>Region <input id="fleet-region" name="region" maxlength="60" autocomplete="off" placeholder="eu-west-1"></label>
+              <label class="wide">Notes <input id="fleet-notes" name="notes" maxlength="500" autocomplete="off" placeholder="Billing alert set; SSH restricted to my IP"></label>
+              <div class="button-row wide">
+                <button id="fleet-add" class="button primary" type="submit">Add machine</button>
+                <button id="fleet-cancel-edit" class="button ghost" type="button" hidden>Cancel edit</button>
+              </div>
+            </form>
+            <p class="muted">Key-based SSH only. The console stores a key path or uses ssh-agent; it never stores key contents or a passphrase.</p>
+            <p id="fleet-help" class="help-text"></p>
+          </section>
+
+          <section class="panel" aria-labelledby="fleet-selected-title">
+            <div class="panel-head">
+              <h3 id="fleet-selected-title">Connection and deploy</h3>
+              <span id="fleet-selected" class="muted">select a machine</span>
+            </div>
+            <div class="control-block">
+              <h4>Host key</h4>
+              <p id="fleet-fingerprint" class="muted">Test the connection to scan the host key fingerprint.</p>
+              <div class="button-row">
+                <button id="fleet-scan" class="button" type="button">Scan fingerprint</button>
+                <button id="fleet-test" class="button" type="button">Test connection</button>
+                <button id="fleet-trust" class="button primary" type="button" hidden>Confirm and trust</button>
+              </div>
+              <p class="muted">A changed host key is refused; remove the known-hosts entry manually only after verifying the VM.</p>
+            </div>
+
+            <form id="fleet-deploy-form" class="field-grid fleet-form">
+              <label class="wide">Image (digest required)
+                <input id="fleet-image" name="image" maxlength="400" autocomplete="off" placeholder="registry.example/edgegrip@sha256:…">
+              </label>
+              <label>Container <input id="fleet-container" name="container" value="edgegrip-inference" maxlength="63"></label>
+              <label>Port <input id="fleet-deploy-port" name="port" type="number" min="1024" max="65535" value="8001"></label>
+              <label>Model ID <input id="fleet-model" name="model_id" value="PekingU/rtdetr_r18vd" maxlength="120"></label>
+              <label class="check-label"><input id="fleet-gpu" name="gpu" type="checkbox"> Request GPU</label>
+              <div class="button-row wide">
+                <button id="fleet-deploy" class="button primary" type="button">Deploy</button>
+                <button id="fleet-rollback" class="button" type="button">Rollback</button>
+                <button id="fleet-stop" class="button danger" type="button">Stop container</button>
+                <button id="fleet-prepare" class="button ghost" type="button">Prepare VM script</button>
+              </div>
+            </form>
+            <p id="fleet-message" class="control-message" role="status" aria-live="polite"></p>
+            <pre id="fleet-script" class="fleet-script" hidden></pre>
+          </section>
+
+          <section class="panel" aria-labelledby="fleet-monitor-title">
+            <div class="panel-head">
+              <h3 id="fleet-monitor-title">Monitoring</h3>
+              <span id="fleet-last-seen" class="muted">not sampled</span>
+            </div>
+            <dl class="metric-grid">
+              <div><dt>CPU</dt><dd id="fleet-cpu">—</dd></div>
+              <div><dt>Memory</dt><dd id="fleet-memory">—</dd></div>
+              <div><dt>Disk</dt><dd id="fleet-disk">—</dd></div>
+              <div><dt>GPU</dt><dd id="fleet-gpu-remote">—</dd></div>
+              <div><dt>Uptime</dt><dd id="fleet-uptime">—</dd></div>
+              <div><dt>Containers</dt><dd id="fleet-containers">—</dd></div>
+            </dl>
+            <h4>Local GPU</h4>
+            <p id="fleet-local-gpu" class="muted">not checked</p>
+            <h4>Alerts</h4>
+            <ul id="fleet-alerts" class="alert-list"></ul>
+          </section>
+        </div>
+
+        <section class="panel" aria-labelledby="fleet-jobs-title">
+          <div class="panel-head">
+            <h3 id="fleet-jobs-title">Deploy runbook</h3>
+            <span id="fleet-job-state" class="muted">no job</span>
+          </div>
+          <div id="fleet-steps" class="runbook-steps"></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Job</th><th>Machine</th><th>Kind</th><th>Status</th><th>Verified</th><th>Updated</th><th></th></tr></thead>
+              <tbody id="fleet-jobs"></tbody>
+            </table>
+          </div>
+          <p class="muted">The runbook is simulation/operations only. No physical actuator is involved. Cloud VMs and real GPUs were not verified from this workspace.</p>
         </section>
       </section>
 
@@ -568,6 +691,12 @@
           <div class="table-wrap"><table class="data-table"><thead><tr><th>Phase</th><th>Verified</th><th>Note</th></tr></thead><tbody id="evidence-rows"></tbody></table></div>
           <p id="evidence-empty" class="empty-state" hidden></p>
           <p class="source-line" id="evidence-source"></p>
+        </section>
+        <section class="panel" aria-labelledby="fleet-evidence-title">
+          <div class="panel-head"><h3 id="fleet-evidence-title">Fleet deploy tests</h3></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>Job</th><th>Machine</th><th>Kind</th><th>Verified</th><th>Status</th></tr></thead><tbody id="fleet-evidence-rows"></tbody></table></div>
+          <p id="fleet-evidence-empty" class="empty-state" hidden>No fleet deploy has run yet.</p>
+          <p class="source-line" id="fleet-evidence-source">source: /api/fleet/evidence · a verified row means the health, auth and test-inference steps passed</p>
         </section>
       </section>
 
