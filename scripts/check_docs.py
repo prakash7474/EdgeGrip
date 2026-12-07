@@ -34,6 +34,9 @@ SPECIAL_PREFIXES = (
     ("test_actuation_csv", "TC5b-live"),
     ("test_real_", "REAL-MODEL"),
     ("test_m1_", "M1"),
+    ("test_mirage_unit_", "MIRAGE-UNIT"),
+    ("test_mirage_api_", "MIRAGE-API"),
+    ("test_mirage_real_", "MIRAGE-REAL"),
 )
 
 

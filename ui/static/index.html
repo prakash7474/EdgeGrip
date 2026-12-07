@@ -37,6 +37,7 @@
         <li><a class="nav-link" href="#/home" data-route="home"><span aria-hidden="true">⌂</span> Home</a></li>
         <li><a class="nav-link" href="#/providers" data-route="providers"><span aria-hidden="true">☁</span> Providers</a></li>
         <li><a class="nav-link" href="#/fleet" data-route="fleet"><span aria-hidden="true">▤</span> Fleet</a></li>
+        <li><a class="nav-link" href="#/vision" data-route="vision"><span aria-hidden="true">◉</span> Vision Intelligence</a></li>
         <li><a class="nav-link" href="#/models" data-route="models"><span aria-hidden="true">▣</span> Models</a></li>
         <li><a class="nav-link" href="#/robot-lab" data-route="robot-lab"><span aria-hidden="true">⌬</span> Robot Lab</a></li>
         <li><a class="nav-link" href="#/decisions" data-route="decisions"><span aria-hidden="true">≡</span> Decisions</a></li>
@@ -751,6 +752,81 @@
           <h3>Known limitations</h3>
           <ul id="help-limitations"></ul>
         </section>
+      </section>
+
+      <!-- ============================================== VISION INTELLIGENCE -->
+      <section id="screen-vision" class="screen" data-screen="vision" hidden>
+        <div class="screen-head">
+          <div>
+            <h2>Vision Intelligence</h2>
+            <p class="screen-sub">Describe a photo locally with Mirage: objects, attributes, text, spatial relations and masks.</p>
+          </div>
+          <div class="screen-badges">
+            <span class="badge env-badge" data-env>environment: …</span>
+            <span class="badge synthetic" data-synthetic hidden>SYNTHETIC</span>
+            <span id="vision-model-badge" class="badge">model: checking…</span>
+          </div>
+        </div>
+
+        <p id="vision-status" class="muted" role="status">Checking the local model…</p>
+
+        <div class="vision-layout">
+          <section class="panel vision-left" aria-labelledby="vision-image-title">
+            <div class="panel-head">
+              <h3 id="vision-image-title">Image</h3>
+              <span id="vision-file-name" class="muted">no image selected</span>
+            </div>
+            <div class="button-row vision-actions">
+              <label class="button" for="vision-file">Choose image</label>
+              <input id="vision-file" type="file" accept="image/jpeg,image/png,image/webp,image/bmp" hidden>
+              <button id="vision-capture" class="button" type="button">Capture camera frame</button>
+              <button id="vision-analyze" class="button primary" type="button" data-write="true" disabled>Analyze image</button>
+              <button id="vision-clear" class="button ghost" type="button">Clear</button>
+            </div>
+            <div class="vision-frame">
+              <img id="vision-preview" alt="Selected image preview">
+              <svg id="vision-overlay" class="vision-overlay" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+            <p id="vision-empty" class="empty-state">Choose an image or capture the current camera frame to begin.</p>
+            <p id="vision-inference" class="source-line">inference: not run</p>
+            <p id="vision-message" class="control-message" role="status" aria-live="polite"></p>
+          </section>
+
+          <aside class="panel vision-right" aria-labelledby="vision-summary-title">
+            <div class="panel-head">
+              <h3 id="vision-summary-title">Scene summary</h3>
+              <span id="vision-model-info" class="muted">model: not loaded</span>
+            </div>
+            <p id="vision-summary" class="vision-summary">No analysis yet.</p>
+            <p id="vision-scene" class="muted"></p>
+            <ul id="vision-warnings" class="vision-warnings"></ul>
+
+            <h4 class="lab-subhead">Detected objects</h4>
+            <div class="table-wrap">
+              <table class="data-table">
+                <caption class="sr-only">Objects detected by Mirage with confidence and attributes</caption>
+                <thead><tr><th scope="col">Object</th><th scope="col">Confidence</th><th scope="col">Position</th><th scope="col">Attributes</th></tr></thead>
+                <tbody id="vision-objects"></tbody>
+              </table>
+            </div>
+            <p id="vision-objects-empty" class="empty-state" hidden>No objects were detected.</p>
+            <div id="vision-object-detail" class="vision-object-detail" hidden></div>
+
+            <h4 class="lab-subhead">Extracted text (OCR)</h4>
+            <ul id="vision-text" class="vision-list"></ul>
+            <p id="vision-text-empty" class="muted">No text regions returned.</p>
+
+            <h4 class="lab-subhead">Spatial relationships</h4>
+            <ul id="vision-relationships" class="vision-list"></ul>
+            <p id="vision-relationships-empty" class="muted">No relationships returned.</p>
+
+            <div class="vision-mask-toggle">
+              <label class="check-label"><input id="vision-show-masks" type="checkbox" checked> Show segmentation masks</label>
+              <span id="vision-mask-count" class="muted">no masks</span>
+            </div>
+            <p class="source-line">Mirage runs locally. This screen is perception only: no summary or label is sent to a robot or actuator.</p>
+          </aside>
+        </div>
       </section>
 
       <!-- ======================================================= ROBOT LAB -->

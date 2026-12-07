@@ -5,7 +5,7 @@
   const TOKEN_KEY = "edgegrip-ui-token";
   const BANNER_TEXT = "SIMULATED DATA - NOT A MEASUREMENT";
   const ROUTES = [
-    "home", "providers", "fleet", "models", "robot-lab", "decisions",
+    "home", "providers", "fleet", "vision", "models", "robot-lab", "decisions",
     "tree", "savings", "routing", "runs", "evidence",
     "alerts", "reports", "settings", "help",
   ];
@@ -38,6 +38,14 @@
     fleetEditing: "",
     fleetFingerprint: "",
     fleetPoll: null,
+    visionStatus: null,
+    visionResult: null,
+    visionFile: null,
+    visionPreviewUrl: null,
+    visionSelected: null,
+    visionWired: false,
+    visionBusy: false,
+    visionFrameLoading: false,
   };
 
   const authHeaders = (extra = {}) => {
@@ -231,6 +239,7 @@
       if (route === "home") await loadHome();
       else if (route === "providers") await loadProviders();
       else if (route === "fleet") await loadFleet();
+      else if (route === "vision") await loadVision();
       else if (route === "models") await loadModels();
       else if (route === "robot-lab") await loadRobotLab();
       else if (route === "decisions") await loadDecisions();
@@ -2249,6 +2258,352 @@
     $("fleet-rollback").addEventListener("click", fleetRollback);
     $("fleet-stop").addEventListener("click", fleetStop);
     $("fleet-prepare").addEventListener("click", fleetPrepare);
+  };
+
+  // ------------------------------------------------------ vision intelligence
+  const visionMessage = (text, kind = "") => {
+    const element = $("vision-message");
+    if (!element) return;
+    element.textContent = text;
+    element.className = `control-message${kind ? ` ${kind}` : ""}`;
+  };
+
+  const visionEnabled = () => Boolean(state.visionStatus?.enabled);
+
+  const syncVisionButtons = () => {
+    const disabled = Boolean(state.session?.read_only) || state.visionBusy;
+    if ($("vision-analyze")) {
+      $("vision-analyze").disabled = disabled || !state.visionFile || !visionEnabled();
+    }
+    if ($("vision-capture")) $("vision-capture").disabled = state.visionBusy;
+    if ($("vision-clear")) $("vision-clear").disabled = state.visionBusy;
+  };
+
+  const renderVisionStatus = () => {
+    const status = state.visionStatus;
+    if (!status) return;
+    const badge = $("vision-model-badge");
+    badge.textContent = `model: ${status.model || "mirage"} · ${status.loaded ? "loaded" : "lazy"}`;
+    badge.className = `badge${status.error ? " warn" : ""}`;
+    if (status.error) {
+      $("vision-status").textContent = status.error;
+      $("vision-status").className = "control-message error";
+    } else if (!status.enabled) {
+      $("vision-status").textContent = "Mirage is disabled. Set MIRAGE_ENABLED=true and restart the console.";
+      $("vision-status").className = "control-message";
+    } else {
+      $("vision-status").textContent =
+        `Local ${status.model} on ${status.device}. The model loads on first analysis and is reused. ` +
+        `Confidence threshold ${Number(status.confidence_threshold).toFixed(2)}. No cloud key is used.`;
+      $("vision-status").className = "muted";
+    }
+    $("vision-model-info").textContent = status.loaded
+      ? `model: ${status.model} · loaded${status.load_time_ms ? ` in ${formatNumber(status.load_time_ms, 0)} ms` : ""}`
+      : `model: ${status.model} · not loaded`;
+    syncVisionButtons();
+  };
+
+  const loadVision = async () => {
+    wireVision();
+    try {
+      state.visionStatus = await api("/api/vision/status");
+      renderVisionStatus();
+      if (state.visionResult) renderVisionResult();
+    } catch (error) {
+      if (error.message !== "API token required") {
+        visionMessage(`Vision service unavailable: ${error.message}`, "error");
+      }
+    }
+  };
+
+  const setVisionFile = (file) => {
+    if (!file) return;
+    if (!String(file.type || "").startsWith("image/")) {
+      visionMessage("Choose a JPEG, PNG, WebP or BMP image.", "error");
+      return;
+    }
+    state.visionFile = file;
+    if (state.visionPreviewUrl) URL.revokeObjectURL(state.visionPreviewUrl);
+    state.visionPreviewUrl = URL.createObjectURL(file);
+    const preview = $("vision-preview");
+    preview.src = state.visionPreviewUrl;
+    preview.hidden = false;
+    $("vision-empty").hidden = true;
+    $("vision-file-name").textContent = `${file.name || "image"} · ${(file.size / 1024).toFixed(0)} KB`;
+    state.visionResult = null;
+    state.visionSelected = null;
+    renderVisionOverlay();
+    $("vision-summary").textContent = "No analysis yet.";
+    $("vision-scene").textContent = "";
+    $("vision-objects").replaceChildren();
+    $("vision-objects-empty").hidden = true;
+    $("vision-text").replaceChildren();
+    $("vision-text-empty").hidden = false;
+    $("vision-relationships").replaceChildren();
+    $("vision-relationships-empty").hidden = false;
+    $("vision-object-detail").hidden = true;
+    $("vision-inference").textContent = "inference: not run";
+    $("vision-warnings").replaceChildren();
+    $("vision-mask-count").textContent = "no masks";
+    visionMessage("Image ready. Click Analyze image.", "ok");
+    syncVisionButtons();
+  };
+
+  const clearVision = () => {
+    state.visionFile = null;
+    state.visionResult = null;
+    state.visionSelected = null;
+    if (state.visionPreviewUrl) URL.revokeObjectURL(state.visionPreviewUrl);
+    state.visionPreviewUrl = null;
+    $("vision-preview").removeAttribute("src");
+    $("vision-preview").hidden = true;
+    $("vision-overlay").replaceChildren();
+    $("vision-empty").hidden = false;
+    $("vision-file-name").textContent = "no image selected";
+    $("vision-file").value = "";
+    $("vision-summary").textContent = "No analysis yet.";
+    $("vision-scene").textContent = "";
+    $("vision-objects").replaceChildren();
+    $("vision-objects-empty").hidden = true;
+    $("vision-text").replaceChildren();
+    $("vision-text-empty").hidden = false;
+    $("vision-relationships").replaceChildren();
+    $("vision-relationships-empty").hidden = false;
+    $("vision-object-detail").hidden = true;
+    $("vision-inference").textContent = "inference: not run";
+    $("vision-warnings").replaceChildren();
+    $("vision-mask-count").textContent = "no masks";
+    visionMessage("");
+    syncVisionButtons();
+  };
+
+  const captureVisionFrame = async () => {
+    if (state.visionFrameLoading) return;
+    state.visionFrameLoading = true;
+    visionMessage("Capturing the current camera frame…");
+    try {
+      const response = await fetch(`/stream/frame?t=${Date.now()}`, {
+        headers: authHeaders(),
+        cache: "no-store",
+      });
+      if (response.status === 401) { showAuth(); return; }
+      if (!response.ok) throw new Error(await errorText(response));
+      const blob = await response.blob();
+      setVisionFile(new File([blob], `camera-${Date.now()}.jpg`, { type: blob.type || "image/jpeg" }));
+    } catch (error) {
+      visionMessage(`Camera frame unavailable: ${error.message}`, "error");
+    } finally {
+      state.visionFrameLoading = false;
+    }
+  };
+
+  const analyzeVision = async () => {
+    if (state.visionBusy || !state.visionFile) return;
+    state.visionBusy = true;
+    syncVisionButtons();
+    $("vision-analyze").textContent = "Analyzing…";
+    visionMessage("Running the local Mirage model…");
+    try {
+      const headers = authHeaders({
+        "Content-Type": state.visionFile.type || "application/octet-stream",
+        "X-Image-Name": state.visionFile.name || "image",
+      });
+      if (state.csrf) headers["X-CSRF-Token"] = state.csrf;
+      const response = await fetch("/api/vision/analyze", {
+        method: "POST",
+        headers,
+        body: state.visionFile,
+        cache: "no-store",
+      });
+      if (response.status === 401) { showAuth(); return; }
+      if (!response.ok) throw new Error(await errorText(response));
+      state.visionResult = await response.json();
+      state.visionSelected = null;
+      renderVisionResult();
+      visionMessage(`Analysis complete in ${formatNumber(state.visionResult.inference_ms, 0)} ms.`, "ok");
+      state.visionStatus = await api("/api/vision/status");
+      renderVisionStatus();
+    } catch (error) {
+      visionMessage(`Analysis failed: ${error.message}`, "error");
+    } finally {
+      state.visionBusy = false;
+      $("vision-analyze").textContent = "Analyze image";
+      syncVisionButtons();
+    }
+  };
+
+  const visionAttributes = (attributes) => {
+    const entries = Object.entries(attributes || {});
+    if (!entries.length) return "—";
+    return entries.map(([key, value]) => `${key}: ${value}`).join(" · ");
+  };
+
+  const renderVisionOverlay = () => {
+    const svg = $("vision-overlay");
+    if (!svg) return;
+    svg.replaceChildren();
+    const result = state.visionResult;
+    if (!result?.image) return;
+    const width = result.image.width || 1;
+    const height = result.image.height || 1;
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    const ns = "http://www.w3.org/2000/svg";
+    const showMasks = $("vision-show-masks").checked;
+
+    if (showMasks) {
+      for (const mask of result.segmentation || []) {
+        for (const polygon of mask.polygons || []) {
+          if (!Array.isArray(polygon) || polygon.length < 3) continue;
+          const shape = document.createElementNS(ns, "polygon");
+          shape.setAttribute("points", polygon.map((point) => `${point[0]},${point[1]}`).join(" "));
+          shape.setAttribute(
+            "class",
+            `vision-mask${mask.object_id === state.visionSelected ? " selected" : ""}`,
+          );
+          svg.appendChild(shape);
+        }
+      }
+    }
+
+    for (const obj of result.objects || []) {
+      const box = obj.bbox;
+      if (!box) continue;
+      const rect = document.createElementNS(ns, "rect");
+      rect.setAttribute("x", box.x1);
+      rect.setAttribute("y", box.y1);
+      rect.setAttribute("width", Math.max(1, box.x2 - box.x1));
+      rect.setAttribute("height", Math.max(1, box.y2 - box.y1));
+      rect.setAttribute(
+        "class",
+        `vision-box${obj.id === state.visionSelected ? " selected" : ""}`,
+      );
+      svg.appendChild(rect);
+      const label = document.createElementNS(ns, "text");
+      label.setAttribute("x", box.x1 + 4);
+      label.setAttribute("y", Math.max(14, box.y1 - 6));
+      label.setAttribute("class", "vision-label");
+      label.textContent = obj.confidence === null || obj.confidence === undefined
+        ? obj.label
+        : `${obj.label} ${Number(obj.confidence).toFixed(2)}`;
+      svg.appendChild(label);
+    }
+  };
+
+  const renderVisionResult = () => {
+    const result = state.visionResult;
+    if (!result) return;
+    $("vision-empty").hidden = true;
+    $("vision-summary").textContent = result.scene_summary || "The model returned no scene description.";
+    const scene = Object.entries(result.scene || {});
+    $("vision-scene").textContent = scene.length
+      ? scene.map(([key, value]) => `${key}: ${value}`).join(" · ")
+      : "";
+
+    const warnings = $("vision-warnings");
+    warnings.replaceChildren();
+    for (const warning of result.warnings || []) {
+      const item = document.createElement("li");
+      item.textContent = warning;
+      warnings.appendChild(item);
+    }
+
+    const rows = $("vision-objects");
+    rows.replaceChildren();
+    const objects = result.objects || [];
+    $("vision-objects-empty").hidden = objects.length > 0;
+    for (const obj of objects) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", `${obj.label}${obj.id === state.visionSelected ? " ◂" : ""}`);
+      addText(tr, "td", obj.confidence === null || obj.confidence === undefined
+        ? "n/a" : Number(obj.confidence).toFixed(3));
+      addText(tr, "td", obj.position || "—");
+      addText(tr, "td", visionAttributes(obj.attributes));
+      tr.tabIndex = 0;
+      tr.style.cursor = "pointer";
+      tr.addEventListener("click", () => {
+        state.visionSelected = obj.id;
+        renderVisionResult();
+      });
+      tr.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          state.visionSelected = obj.id;
+          renderVisionResult();
+        }
+      });
+      if (obj.id === state.visionSelected) tr.classList.add("selected-row");
+      rows.appendChild(tr);
+    }
+
+    const detail = $("vision-object-detail");
+    const selected = objects.find((obj) => obj.id === state.visionSelected);
+    detail.replaceChildren();
+    detail.hidden = !selected;
+    if (selected) {
+      addText(detail, "h4", `${selected.label} · ${selected.id}`, "lab-subhead");
+      const facts = document.createElement("dl");
+      facts.className = "lab-facts";
+      const fact = (label, value) => {
+        const row = document.createElement("div");
+        addText(row, "dt", label);
+        addText(row, "dd", String(value));
+        facts.appendChild(row);
+      };
+      fact("Confidence", selected.confidence === null ? "not reported" : Number(selected.confidence).toFixed(3));
+      fact("Bounding box (px)", selected.bbox
+        ? `${selected.bbox.x1}, ${selected.bbox.y1} → ${selected.bbox.x2}, ${selected.bbox.y2}`
+        : "not reported");
+      fact("Normalized box", (selected.bbox_normalized || []).map((v) => Number(v).toFixed(3)).join(", ") || "not reported");
+      fact("Position", selected.position || "not reported");
+      for (const [key, value] of Object.entries(selected.attributes || {})) {
+        fact(key, value);
+      }
+      detail.appendChild(facts);
+    }
+
+    const textRows = $("vision-text");
+    textRows.replaceChildren();
+    const texts = result.text || [];
+    $("vision-text-empty").hidden = texts.length > 0;
+    for (const row of texts) {
+      const item = document.createElement("li");
+      item.textContent = `${row.text} · ${row.confidence === null ? "score n/a" : Number(row.confidence).toFixed(2)}`;
+      textRows.appendChild(item);
+    }
+
+    const relations = $("vision-relationships");
+    relations.replaceChildren();
+    const items = result.relationships || [];
+    $("vision-relationships-empty").hidden = items.length > 0;
+    for (const relation of items) {
+      const item = document.createElement("li");
+      item.textContent = relation.description;
+      relations.appendChild(item);
+    }
+
+    const masks = result.segmentation || [];
+    $("vision-mask-count").textContent = masks.length
+      ? `${masks.length} mask(s) for ${masks.map((mask) => mask.label).join(", ")}`
+      : "no masks";
+    $("vision-inference").textContent =
+      `inference: ${formatNumber(result.inference_ms, 0)} ms · backend ${result.backend} · ` +
+      `${result.image.width}×${result.image.height} px · ` +
+      `memory: ${result.process_memory_mb === null || result.process_memory_mb === undefined ? "not measured" : `${result.process_memory_mb} MB`}`;
+    $("vision-model-info").textContent =
+      `model: ${result.model_info?.name || result.model} · ${result.model_info?.device || "cpu"}`;
+    renderVisionOverlay();
+  };
+
+  const wireVision = () => {
+    if (state.visionWired) return;
+    state.visionWired = true;
+    $("vision-file").addEventListener("change", (event) => {
+      setVisionFile(event.target.files?.[0]);
+    });
+    $("vision-capture").addEventListener("click", captureVisionFrame);
+    $("vision-analyze").addEventListener("click", analyzeVision);
+    $("vision-clear").addEventListener("click", clearVision);
+    $("vision-show-masks").addEventListener("change", renderVisionOverlay);
   };
 
   // ---------------------------------------------------------------- startup

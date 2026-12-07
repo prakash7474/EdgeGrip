@@ -1,0 +1,11 @@
+# Mirage on-device vision intelligence (optional).
+#
+# `import cactus` is lightweight; the Cactus CPU engine and mirage.cact are
+# fetched once on first use and cached under ~/.cache/cactus. Mirage runs on
+# the Cactus CPU engine, not CUDA. No cloud API key is required.
+#
+# Install:
+#   pip install -r requirements-vision.txt
+# Then enable the feature:
+#   MIRAGE_ENABLED=true python -m ui --port 8080
+cactus-compute>=4.3,<5

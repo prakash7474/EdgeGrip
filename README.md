@@ -60,6 +60,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | **8 — registry, decision log, cascade, bandit** | Yes | Yes — synthetic or fake-agent tests only: hash/pickle rejection, pinned-version filtering, log retention/hash-only images, validation-split Wilson confidence, novelty guards, safetensors reload, escalation, shadow/audit/drift, retraining on audit rows, deadline-aware bandit, reward-unit config and replay caveat | **No real VLM, token bill or factory outcome.** The agent is `DeterministicFakeAgent`; log rows are synthetic; bandit replay uses synthetic per-provider outcomes. Those cases are skipped, not passed. |
 | **9 — unified web console** | Partial — milestones 1–2: app shell, Home, Providers, Models and Decisions. Milestones 3–4 (tree, savings, routing, runs, evidence) are labelled placeholders. | Yes — demo APIs, checklist, provider registry (CRUD, confirmation, audit), model pins/hash/rollback, decision filters/labelling, CSRF/Origin/Host checks, read-only mode, secret hygiene, missing-data states | **No real browser automation or live data.** Playwright is not installed, so both screenshot tests skipped. No camera, real provider, Docker broker or physical run was used; milestones 3–4 are not built. |
 | **10 — SSH fleet and one-click deploy** | Yes — machine inventory, host-key confirmation, read-only monitoring, local GPU detection, allowlisted deploy/rollback runbook, provider registration, fleet alerts and screen | Yes — fake SSH transport + API: fingerprint required/changed key, allowlist and parameter validation, token via stdin only, 0600 token file, per-host lock, health-failure rollback, read-only/CSRF/Host, audit, no-secret responses | **No real VM, GPU, cloud account or SSH daemon.** The Docker sshd fixture skipped because the Docker daemon is not running; no real deploy, network latency or GPU value was measured. |
+| **11 — Mirage vision intelligence** | Yes — local Mirage backend, grounded response normaliser, Vision Intelligence screen, upload/camera-frame capture, boxes, OCR, relations, masks and the existing Grounding DINO provider | Yes — 33 offline tests with a mocked Mirage backend and the full upload/API/security path | **No real Mirage inference in this workspace.** The SDK installed, but Windows Application Control blocked the Cactus engine binary (`WinError 4551`), so no real model output or latency was measured here. |
 
 ## Test status
 
@@ -179,6 +180,9 @@ SKIP_PHASE2_DOCKER_TESTS=1 python -m pytest -q -m "not real_model and not pybull
 | UI | tests/test_ui_dashboard.py, tests/test_ui_live_source.py | Passed (13 tests); optional Playwright screenshot skipped — package not installed |
 | REAL-MODEL | tests/test_real_model.py, tests/perception/test_real_model.py | Skipped — RUN_REAL_MODEL not set; no model download or real inference run |
 | M1 | tests/perception/test_api.py, tests/perception/test_camera.py, tests/perception/test_detector.py, tests/perception/test_image_processor.py, tests/perception/test_prompts.py, tests/perception/test_visualizer.py | Passed (18 offline tests) |
+| MIRAGE-UNIT | tests/vision/test_vision.py | Passed (20 tests) — normalisation, bbox conversion, OCR, relations, masks, low-confidence filtering, missing fields, config and the Grounding DINO provider; Mirage mocked |
+| MIRAGE-API | tests/vision/test_vision_api.py | Passed (14 tests) — upload, validation, 503/500 paths, CSRF/read-only gate and the Vision Intelligence screen, all with a fake backend |
+| MIRAGE-REAL | tests/vision/test_vision_real.py | Skipped — `RUN_REAL_MIRAGE` not set. The Cactus engine binary is also blocked by this machine's Application Control policy, so real inference was not executed here. |
 | TC-RL-01 | tests/robot_lab/test_tc_rl_perception.py | Passed — six tools, unique track ids, mock label |
 | TC-RL-02 | tests/robot_lab/test_tc_rl_perception.py | Passed — empty scene yields no detections |
 | TC-RL-03 | tests/robot_lab/test_tc_rl_perception.py | Passed — below-threshold detection rejected with reason |
@@ -712,6 +716,175 @@ perform any physical motor control.
   inference was not executed in this workspace (torch DLLs are blocked by an
   Application Control policy). See `docs/perception/M1_TEST_RESULTS.md`.
 
+
+## Mirage — on-device vision intelligence
+
+Mirage is Cactus Compute's 51.3M-parameter vision model (about 21.6 MB at 2-bit).
+It runs locally through the Cactus CPU engine and returns one structured record:
+scene, open-vocabulary objects with boxes and attributes, OCR, relations and
+segmentation masks. There is no paid cloud API and no API key for local
+inference.
+
+The console gets a **Vision Intelligence** screen (`#/vision`) that uploads an
+image or captures the current camera frame, runs Mirage, and shows the summary,
+objects, confidence, attributes, OCR, relationships, masks, bounding boxes and
+inference time. The screen is perception only; nothing it produces is sent to a
+robot or actuator.
+
+### Install and enable
+
+```bash
+pip install -r requirements-vision.txt      # cactus-compute>=4.3,<5
+```
+
+The first `cactus.Mirage()` call downloads the engine and `mirage.cact` into
+`~/.cache/cactus` (pinned, SHA-256 checked by the SDK). Later calls reuse the
+cache. Mirage uses the CPU engine; CUDA is not used, and no GPU claim is made.
+
+Add to `.env` (or export the variables):
+
+```dotenv
+MIRAGE_ENABLED=true
+PERCEPTION_BACKEND=mirage
+MIRAGE_CONFIDENCE_THRESHOLD=0.50
+# Optional:
+# MIRAGE_MAX_OBJECTS=32
+# MIRAGE_MAX_TEXT_LINES=32
+# MIRAGE_MASK_FORMAT=polygons
+# MIRAGE_SEGMENTATION=true
+# MIRAGE_LANGUAGE=en
+# MIRAGE_WEIGHTS_PATH=C:/models/mirage.cact
+```
+
+`MIRAGE_ENABLED=false` (the default) leaves the rest of EdgeGrip unchanged and
+makes `/api/vision/analyze` return `503`. `PERCEPTION_BACKEND=grounding_dino`
+selects the existing M1 detector instead; both providers are always listed in
+`/api/vision/status`.
+
+### Upload and analyze
+
+```bash
+python -m ui --port 8080
+# open http://127.0.0.1:8080/#/vision
+```
+
+Choose a JPEG/PNG/WebP/BMP, or use **Capture camera frame** (it reads the same
+`/stream/frame` the Home screen already uses), then **Analyze image**. The
+preview is drawn with an SVG overlay; click an object row to highlight its box
+and inspect its attributes. The mask checkbox toggles segmentation overlays.
+
+Command line:
+
+```bash
+MIRAGE_ENABLED=true python -m edgegrip.vision status
+MIRAGE_ENABLED=true python -m edgegrip.vision analyze images/cat.jpg
+MIRAGE_ENABLED=true python -m edgegrip.vision analyze images/cat.jpg --summary-only
+```
+
+HTTP (raw image body, not multipart; the console's normal CSRF/token/read-only
+gate applies):
+
+```bash
+curl --data-binary @images/cat.jpg \
+  -H "Content-Type: image/jpeg" -H "X-Image-Name: cat.jpg" \
+  http://127.0.0.1:8080/api/vision/analyze
+
+curl "http://127.0.0.1:8080/api/vision/analyze?backend=grounding_dino" \
+  --data-binary @images/cat.jpg -H "Content-Type: image/jpeg"
+```
+
+### Response
+
+Mirage's boxes use a 0-1000 scale on each image axis. The API returns both the
+converted pixel box (for drawing) and the 0-1 normalized box. This example is
+illustrative of the shape; values come from the model, not a fixture.
+
+```json
+{
+  "status": "success",
+  "model": "mirage",
+  "backend": "mirage",
+  "scene_summary": "A red screwdriver and a metal bolt rest on a wooden table. Objects: screwdriver (red, metal and plastic), bolt (silver, metal). Relationships: screwdriver next to bolt. Visible text: \"M8\".",
+  "scene": {"background": "wooden table", "lighting": "soft natural light"},
+  "objects": [
+    {
+      "id": "object_1",
+      "label": "screwdriver",
+      "source_id": 1,
+      "confidence": 0.95,
+      "bbox": {"x1": 100, "y1": 120, "x2": 350, "y2": 420},
+      "bbox_normalized": [0.1, 0.12, 0.35, 0.42],
+      "attributes": {"color": "red", "material": "metal and plastic"},
+      "position": "left",
+      "description": null
+    }
+  ],
+  "text": [
+    {"id": "text_1", "text": "M8", "confidence": 0.72, "bbox": {"x1": 410, "y1": 310, "x2": 480, "y2": 360}, "bbox_normalized": [0.41, 0.31, 0.48, 0.36]}
+  ],
+  "relationships": [
+    {"subject": "screwdriver", "predicate": "next_to", "object": "bolt", "description": "screwdriver next to bolt"}
+  ],
+  "segmentation": [
+    {"object_id": "object_1", "label": "screwdriver", "format": "polygons", "polygons": [[[100, 120], [350, 120], [350, 420]]]}
+  ],
+  "image": {"width": 200, "height": 100, "filename": "cat.jpg"},
+  "model_info": {"name": "mirage", "backend": "mirage", "device": "cpu", "loaded": true, "load_time_ms": 812.4},
+  "inference_ms": 0,
+  "process_memory_mb": null,
+  "warnings": []
+}
+```
+
+### How it fits the existing pipeline
+
+```text
+image upload / camera frame
+        ↓  existing upload validation (size, type, dimensions)
+   MirageBackend (cactus.Mirage, loaded once and reused)
+        ↓  raw 0-1000 record
+VisionAnalyzer (normalise, filter, convert boxes and masks)
+        ↓  VisionResponse
+console API and UI
+```
+
+The existing M1 Grounding DINO detector is unchanged and selectable as
+`grounding_dino`. Summaries and labels are display data; they never map to
+motor commands. Any future use of perception in a robot task must still pass
+through the existing `ActuationGrip` decision gate and claim-before-send logic.
+
+### Tests
+
+```bash
+python -m pytest tests/vision -q              # mocked Mirage, offline
+RUN_REAL_MIRAGE=1 python -m pytest tests/vision/test_vision_real.py -v -m real_model
+```
+
+### Known limitations
+
+- **Real inference was not executed in this workspace.** `cactus-compute 4.3.1`
+  installed and the call signature was verified against the SDK source, but the
+  Cactus engine binary was blocked by this machine's Application Control policy
+  (`WinError 4551`). The real-model test is therefore skipped, and no local
+  latency, memory or accuracy number is claimed here.
+- **CPU only.** Mirage uses the Cactus CPU engine; this integration does not
+  use CUDA and makes no GPU-acceleration claim.
+- **Scores are detection scores, not calibrated probabilities.** The confidence
+  threshold is a filter, not a safety guarantee. Mirage can miss objects or
+  misread text.
+- **OCR is Latin script only.** Text is returned as model strings; the SDK does
+  not provide per-character confidence.
+- **Segmentation can be absent or partial.** Masks are drawn only when the
+  model returns them, and the selected mask format may not include every
+  object. Masks are overlays, not measurements.
+- **The summary is generated text.** It is composed from Mirage's returned
+  scene, objects, relations and text, but it can still contain mistakes in the
+  same way the model's own description can.
+- **Browser camera capture is a frame snapshot.** The screen reuses the
+  console's existing `/stream/frame`; it does not open a second camera or add
+  permissions.
+- **A very large image is rejected,** not silently downscaled, when it exceeds
+  `MIRAGE_MAX_IMAGE_DIMENSION` or `MIRAGE_MAX_UPLOAD_MB`.
 
 ## Robot Lab — perception-driven simulated picking
 

@@ -40,6 +40,8 @@ from edgegrip.providers.manager import ProviderManager
 from edgegrip.providers.registry import RegistryError
 from edgegrip.robot_lab.api import create_robot_lab_router
 from edgegrip.robot_lab.engine import RobotLabEngine
+from edgegrip.vision.api import create_vision_router
+from edgegrip.vision.service import build_analyzer
 from ui.console import (
     DEMO_BANNER,
     DemoConsole,
@@ -207,6 +209,7 @@ def create_app(
     decision_log_path: str | Path | None = None,
     robot_lab: Any = None,
     fleet: FleetManager | None = None,
+    vision: Any = None,
 ) -> FastAPI:
     """Build the console application.
 
@@ -229,6 +232,9 @@ def create_app(
         fleet: Optional Phase 10 fleet manager for tests. When omitted it is
             created on the first ``/api/fleet/*`` request, so no SSH, Docker or
             monitoring work happens at startup.
+        vision: Optional Mirage vision analyzer for tests. When omitted it is
+            built from ``MIRAGE_*`` settings on the first ``/api/vision/*``
+            request; the model itself is loaded lazily on the first analysis.
     """
     resolved_token = (token if token is not None else os.getenv("API_TOKEN", "")).strip()
     parsed_mocks = parse_mock_providers(mock_providers or [])
@@ -274,6 +280,15 @@ def create_app(
         return app.state.robot_lab
 
     app.include_router(create_robot_lab_router(provide_robot_lab))
+
+    app.state.vision = vision
+
+    def provide_vision() -> Any:
+        if app.state.vision is None:
+            app.state.vision = build_analyzer()
+        return app.state.vision
+
+    app.include_router(create_vision_router(provide_vision))
 
     app.state.fleet = fleet
 

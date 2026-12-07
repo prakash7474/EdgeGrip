@@ -746,3 +746,65 @@ html.light body { background: var(--bg); color: var(--text); }
   color: var(--muted);
   font-size: .78rem;
 }
+
+/* ------------------------------------------------------- Vision Intelligence */
+.vision-layout {
+  display: grid;
+  grid-template-columns: minmax(360px, 1.15fr) minmax(320px, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.vision-layout > .panel { min-width: 0; }
+.vision-actions { align-items: center; }
+.vision-actions label.button { cursor: pointer; }
+.vision-frame {
+  position: relative;
+  margin-top: .6rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #070b10;
+  overflow: hidden;
+  min-height: 120px;
+}
+.vision-frame img { display: block; width: 100%; height: auto; }
+.vision-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.vision-box { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.vision-box.selected { stroke: var(--ok); stroke-width: 3; }
+.vision-label {
+  fill: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  paint-order: stroke;
+  stroke: #04120b;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.vision-mask {
+  fill: rgba(110, 198, 255, .16);
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+.vision-mask.selected { fill: rgba(98, 217, 155, .22); stroke: var(--ok); }
+.vision-summary { font-size: .92rem; }
+.vision-object-detail {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: .5rem .7rem;
+  margin-top: .6rem;
+  background: var(--panel-2);
+}
+.vision-list { margin: .25rem 0 0; padding-left: 1.1rem; font-size: .82rem; }
+.vision-list li { margin-bottom: .2rem; overflow-wrap: anywhere; }
+.vision-warnings { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .78rem; color: var(--warn); }
+.vision-mask-toggle { display: flex; gap: .8rem; align-items: center; margin-top: .6rem; }
+@media (max-width: 1000px) {
+  .vision-layout { grid-template-columns: 1fr; }
+}
