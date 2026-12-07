@@ -65,12 +65,12 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Test status
 
 Collected from the repository with `python -m pytest --collect-only -q`
-(265 tests). Statuses below are from the offline run in this workspace on
+(300 tests). Statuses below are from the offline run in this workspace on
 Windows 11 with Python 3.14.5:
 
 ```text
 SKIP_PHASE2_DOCKER_TESTS=1 python -m pytest -q -m "not real_model and not pybullet"
-239 passed, 18 skipped, 8 deselected
+273 passed, 18 skipped, 9 deselected
 ```
 
 <!-- TEST_TABLE_START -->
@@ -768,8 +768,17 @@ python -m ui --port 8080
 # open http://127.0.0.1:8080/#/vision
 ```
 
-Choose a JPEG/PNG/WebP/BMP, or use **Capture camera frame** (it reads the same
-`/stream/frame` the Home screen already uses), then **Analyze image**. The
+Choose a JPEG/PNG/WebP/BMP, or capture with either camera path:
+
+- **Capture server frame** reads the same `/stream/frame` the Home screen
+  already uses (no browser permission prompt).
+- **Use browser camera** opens a local `getUserMedia` preview, and **Take
+  photo** captures the current frame into the same analysis flow. This needs a
+  secure context (localhost or HTTPS); camera tracks are stopped when you stop
+  the preview, clear the image, leave the screen or close the page. Nothing is
+  recorded or uploaded until you click Analyze.
+
+Then **Analyze image**. The
 preview is drawn with an SVG overlay; click an object row to highlight its box
 and inspect its attributes. The mask checkbox toggles segmentation overlays.
 
@@ -812,7 +821,7 @@ illustrative of the shape; values come from the model, not a fixture.
       "label": "screwdriver",
       "source_id": 1,
       "confidence": 0.95,
-      "bbox": {"x1": 100, "y1": 120, "x2": 350, "y2": 420},
+      "bbox": {"x1": 20, "y1": 12, "x2": 70, "y2": 42},
       "bbox_normalized": [0.1, 0.12, 0.35, 0.42],
       "attributes": {"color": "red", "material": "metal and plastic"},
       "position": "left",
@@ -820,13 +829,13 @@ illustrative of the shape; values come from the model, not a fixture.
     }
   ],
   "text": [
-    {"id": "text_1", "text": "M8", "confidence": 0.72, "bbox": {"x1": 410, "y1": 310, "x2": 480, "y2": 360}, "bbox_normalized": [0.41, 0.31, 0.48, 0.36]}
+    {"id": "text_1", "text": "M8", "confidence": 0.72, "bbox": {"x1": 82, "y1": 31, "x2": 96, "y2": 36}, "bbox_normalized": [0.41, 0.31, 0.48, 0.36]}
   ],
   "relationships": [
     {"subject": "screwdriver", "predicate": "next_to", "object": "bolt", "description": "screwdriver next to bolt"}
   ],
   "segmentation": [
-    {"object_id": "object_1", "label": "screwdriver", "format": "polygons", "polygons": [[[100, 120], [350, 120], [350, 420]]]}
+    {"object_id": "object_1", "label": "screwdriver", "format": "polygons", "polygons": [[[20, 12], [70, 12], [70, 42]]]}
   ],
   "image": {"width": 200, "height": 100, "filename": "cat.jpg"},
   "model_info": {"name": "mirage", "backend": "mirage", "device": "cpu", "loaded": true, "load_time_ms": 812.4},
@@ -880,9 +889,12 @@ RUN_REAL_MIRAGE=1 python -m pytest tests/vision/test_vision_real.py -v -m real_m
 - **The summary is generated text.** It is composed from Mirage's returned
   scene, objects, relations and text, but it can still contain mistakes in the
   same way the model's own description can.
-- **Browser camera capture is a frame snapshot.** The screen reuses the
-  console's existing `/stream/frame`; it does not open a second camera or add
-  permissions.
+- **Two independent camera paths.** **Capture server frame** reuses the
+  console's existing `/stream/frame` (the server-side camera). **Use browser
+  camera** uses `getUserMedia`, needs localhost/HTTPS and the user's permission,
+  and stops its tracks on stop/clear/route change/pagehide. It captures a still
+  only; it does not record audio or video, and the still is not uploaded until
+  Analyze is clicked.
 - **A very large image is rejected,** not silently downscaled, when it exceeds
   `MIRAGE_MAX_IMAGE_DIMENSION` or `MIRAGE_MAX_UPLOAD_MB`.
 

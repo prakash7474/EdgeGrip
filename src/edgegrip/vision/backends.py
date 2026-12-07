@@ -87,7 +87,14 @@ class MirageBackend:
             start = time.perf_counter()
             try:
                 import cactus  # noqa: PLC0415 - lazy, optional dependency
+            except Exception as exc:  # pragma: no cover - environment dependent
+                self._last_error = (
+                    "cactus-compute is not importable. Install it with "
+                    f"`pip install -U cactus-compute`. ({type(exc).__name__}: {exc})"
+                )
+                raise ModelUnavailableError(self._last_error) from exc
 
+            try:
                 if self.config.weights_path is not None:
                     if not self.config.weights_path.is_file():
                         raise FileNotFoundError(
@@ -98,9 +105,10 @@ class MirageBackend:
                     self._model = cactus.Mirage()
             except Exception as exc:  # pragma: no cover - environment dependent
                 self._last_error = (
-                    "Mirage is unavailable. Install it with "
-                    "`pip install -U cactus-compute` and retry. "
-                    f"({type(exc).__name__}: {exc})"
+                    "Mirage model initialization failed. The Cactus engine or "
+                    "mirage.cact could not be loaded; check network access to the "
+                    "Hugging Face cache and any application-control policy blocking "
+                    f"the engine binary. ({type(exc).__name__}: {exc})"
                 )
                 raise ModelUnavailableError(self._last_error) from exc
             self._load_time_ms = round((time.perf_counter() - start) * 1000.0, 3)

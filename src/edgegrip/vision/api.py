@@ -94,9 +94,18 @@ def create_vision_router(provide_analyzer: Callable[[], Any]) -> APIRouter:
             except ValueError:
                 pass
 
-        data = await request.body()
-        if len(data) > max_bytes:
-            raise HTTPException(status_code=413, detail="image exceeds maximum upload size")
+        # Stream with a hard cap so a chunked upload cannot allocate without
+        # bound before validation runs.
+        chunks: list[bytes] = []
+        total = 0
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(
+                    status_code=413, detail="image exceeds maximum upload size"
+                )
+            chunks.append(chunk)
+        data = b"".join(chunks)
         if not data:
             raise HTTPException(status_code=400, detail="uploaded file is empty")
 

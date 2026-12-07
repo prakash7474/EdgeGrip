@@ -18,7 +18,6 @@ from .backends import (
     InferenceError,
     MirageBackend,
     ModelUnavailableError,
-    build_backend,
 )
 from .config import VisionConfig
 from .schemas import (

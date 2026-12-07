@@ -779,11 +779,14 @@
             <div class="button-row vision-actions">
               <label class="button" for="vision-file">Choose image</label>
               <input id="vision-file" type="file" accept="image/jpeg,image/png,image/webp,image/bmp" hidden>
-              <button id="vision-capture" class="button" type="button">Capture camera frame</button>
+              <button id="vision-capture" class="button" type="button">Capture server frame</button>
+              <button id="vision-browser" class="button" type="button">Use browser camera</button>
+              <button id="vision-shot" class="button" type="button" hidden>Take photo</button>
               <button id="vision-analyze" class="button primary" type="button" data-write="true" disabled>Analyze image</button>
               <button id="vision-clear" class="button ghost" type="button">Clear</button>
             </div>
             <div class="vision-frame">
+              <video id="vision-video" class="vision-video" playsinline muted hidden aria-label="Live browser camera preview"></video>
               <img id="vision-preview" alt="Selected image preview">
               <svg id="vision-overlay" class="vision-overlay" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg>
             </div>

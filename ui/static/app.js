@@ -46,6 +46,9 @@
     visionWired: false,
     visionBusy: false,
     visionFrameLoading: false,
+    visionStream: null,
+    visionCameraOn: false,
+    visionCameraBusy: false,
   };
 
   const authHeaders = (extra = {}) => {
@@ -231,6 +234,7 @@
       clearTimeout(state.fleetPoll);
       state.fleetPoll = null;
     }
+    if (route !== "vision") stopVisionCamera(true);
     loadRoute(route);
   };
 
@@ -2275,7 +2279,9 @@
     if ($("vision-analyze")) {
       $("vision-analyze").disabled = disabled || !state.visionFile || !visionEnabled();
     }
-    if ($("vision-capture")) $("vision-capture").disabled = state.visionBusy;
+    if ($("vision-capture")) $("vision-capture").disabled = state.visionBusy || state.visionCameraBusy;
+    if ($("vision-browser")) $("vision-browser").disabled = state.visionBusy || state.visionCameraBusy;
+    if ($("vision-shot")) $("vision-shot").disabled = state.visionBusy || state.visionCameraBusy;
     if ($("vision-clear")) $("vision-clear").disabled = state.visionBusy;
   };
 
@@ -2322,6 +2328,7 @@
       visionMessage("Choose a JPEG, PNG, WebP or BMP image.", "error");
       return;
     }
+    if (state.visionCameraOn) stopVisionCamera(true);
     state.visionFile = file;
     if (state.visionPreviewUrl) URL.revokeObjectURL(state.visionPreviewUrl);
     state.visionPreviewUrl = URL.createObjectURL(file);
@@ -2350,6 +2357,7 @@
   };
 
   const clearVision = () => {
+    stopVisionCamera(true);
     state.visionFile = null;
     state.visionResult = null;
     state.visionSelected = null;
@@ -2425,6 +2433,12 @@
       renderVisionStatus();
     } catch (error) {
       visionMessage(`Analysis failed: ${error.message}`, "error");
+      try {
+        state.visionStatus = await api("/api/vision/status");
+        renderVisionStatus();
+      } catch (_) {
+        // The upload error above is the useful message.
+      }
     } finally {
       state.visionBusy = false;
       $("vision-analyze").textContent = "Analyze image";
@@ -2594,6 +2608,118 @@
     renderVisionOverlay();
   };
 
+  const visionCameraError = (error) => {
+    if (error?.name === "NotAllowedError") {
+      return "Camera permission was denied. Allow camera access for this page and try again.";
+    }
+    if (error?.name === "NotFoundError") {
+      return "No camera was found on this machine.";
+    }
+    if (error?.name === "NotReadableError") {
+      return "The camera is busy or could not be started. Close other apps using it and retry.";
+    }
+    return `Browser camera unavailable: ${error?.message || error}`;
+  };
+
+  const stopVisionCamera = (quiet = false) => {
+    if (state.visionStream) {
+      for (const track of state.visionStream.getTracks()) {
+        try { track.stop(); } catch (_) { /* already stopped */ }
+      }
+    }
+    state.visionStream = null;
+    state.visionCameraOn = false;
+    const video = $("vision-video");
+    if (video) {
+      video.srcObject = null;
+      video.hidden = true;
+    }
+    const preview = $("vision-preview");
+    if (preview) preview.hidden = !state.visionFile;
+    const empty = $("vision-empty");
+    if (empty) empty.hidden = Boolean(state.visionFile);
+    const toggle = $("vision-browser");
+    if (toggle) toggle.textContent = "Use browser camera";
+    const shot = $("vision-shot");
+    if (shot) shot.hidden = true;
+    if (state.visionResult) renderVisionOverlay();
+    if (!quiet) {
+      visionMessage(state.visionFile
+        ? "Browser camera stopped. Image preview restored."
+        : "Browser camera stopped.");
+    }
+    syncVisionButtons();
+  };
+
+  const startVisionCamera = async () => {
+    if (state.visionCameraBusy) return;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      visionMessage("This browser cannot open a camera. The server frame button still works.", "error");
+      return;
+    }
+    if (window.isSecureContext === false) {
+      visionMessage("The browser camera needs localhost or HTTPS. Use the server frame button over plain HTTP.", "error");
+      return;
+    }
+    state.visionCameraBusy = true;
+    syncVisionButtons();
+    visionMessage("Requesting browser camera permission…");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      state.visionStream = stream;
+      state.visionCameraOn = true;
+      const video = $("vision-video");
+      video.srcObject = stream;
+      video.hidden = false;
+      $("vision-preview").hidden = true;
+      $("vision-overlay").replaceChildren();
+      $("vision-empty").hidden = true;
+      $("vision-browser").textContent = "Stop browser camera";
+      $("vision-shot").hidden = false;
+      video.play().catch(() => {});
+      visionMessage("Browser camera is live. Frame the scene, then click Take photo.", "ok");
+    } catch (error) {
+      state.visionStream = null;
+      state.visionCameraOn = false;
+      visionMessage(visionCameraError(error), "error");
+    } finally {
+      state.visionCameraBusy = false;
+      syncVisionButtons();
+    }
+  };
+
+  const takeVisionPhoto = () => {
+    const video = $("vision-video");
+    if (!state.visionStream || !video || !video.videoWidth) {
+      visionMessage("The camera has no frame yet. Wait a moment and try again.", "error");
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        visionMessage("The camera frame could not be captured. Try again.", "error");
+        return;
+      }
+      setVisionFile(new File(
+        [blob],
+        `browser-camera-${Date.now()}.jpg`,
+        { type: "image/jpeg" },
+      ));
+      visionMessage("Photo captured. Click Analyze image.", "ok");
+    }, "image/jpeg", 0.92);
+  };
+
+  const toggleVisionCamera = () => {
+    if (state.visionCameraOn) stopVisionCamera();
+    else startVisionCamera();
+  };
+
   const wireVision = () => {
     if (state.visionWired) return;
     state.visionWired = true;
@@ -2601,9 +2727,12 @@
       setVisionFile(event.target.files?.[0]);
     });
     $("vision-capture").addEventListener("click", captureVisionFrame);
+    $("vision-browser").addEventListener("click", toggleVisionCamera);
+    $("vision-shot").addEventListener("click", takeVisionPhoto);
     $("vision-analyze").addEventListener("click", analyzeVision);
     $("vision-clear").addEventListener("click", clearVision);
     $("vision-show-masks").addEventListener("change", renderVisionOverlay);
+    window.addEventListener("pagehide", () => stopVisionCamera(true));
   };
 
   // ---------------------------------------------------------------- startup

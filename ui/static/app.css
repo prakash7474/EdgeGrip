@@ -766,7 +766,8 @@ html.light body { background: var(--bg); color: var(--text); }
   overflow: hidden;
   min-height: 120px;
 }
-.vision-frame img { display: block; width: 100%; height: auto; }
+.vision-frame img, .vision-frame video { display: block; width: 100%; height: auto; }
+.vision-video { background: #000; }
 .vision-overlay {
   position: absolute;
   inset: 0;

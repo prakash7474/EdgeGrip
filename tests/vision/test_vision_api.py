@@ -10,7 +10,6 @@ import io
 import tempfile
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -225,6 +224,9 @@ def test_mirage_api_vision_screen_and_assets_are_present():
     assert 'href="#/vision"' in html
     assert 'id="vision-file"' in html
     assert 'id="vision-preview"' in html
+    assert 'id="vision-video"' in html
+    assert 'id="vision-browser"' in html
+    assert 'id="vision-shot"' in html
     assert 'id="vision-analyze"' in html
     assert 'id="vision-overlay"' in html
     assert 'id="vision-objects"' in html
@@ -239,6 +241,12 @@ def test_mirage_api_vision_screen_and_assets_are_present():
     assert '"/api/vision/analyze"' in script
     assert "vision-overlay" in script
     assert "bbox_normalized" in script
+    assert "getUserMedia" in script
+    assert "facingMode" in script
+    assert "stopVisionCamera" in script
+    assert "takeVisionPhoto" in script
+    assert "drawImage" in script
+    assert "getTracks()" in script
 
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     assert ".vision-layout" in css
