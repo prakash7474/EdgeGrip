@@ -1,0 +1,74 @@
+{"timestamp":"2026-12-09T18:39:43Z","kind":"simulation_stopped","detail":"physics client disconnected"}
+{"timestamp":"2026-12-09T18:40:03Z","kind":"simulation_started","detail":"Panda loaded with 7 DOF","mode":"DIRECT"}
+{"timestamp":"2026-12-09T18:40:03Z","kind":"simulation_stopped","detail":"physics client disconnected"}
+{"timestamp":"2026-12-09T18:40:34Z","kind":"simulation_started","detail":"Panda loaded with 7 DOF","mode":"DIRECT"}
+{"timestamp":"2026-12-09T18:40:35Z","kind":"object_spawned","detail":"cube_01"}
+{"timestamp":"2026-12-09T18:40:35Z","kind":"perception","detail":"red cube valid=False","confidence":0.98,"uncertainty_m":0.13754889369010925}
+{"timestamp":"2026-12-09T18:40:35Z","kind":"simulation_stopped","detail":"physics client disconnected"}
+{"timestamp":"2026-12-09T18:41:06Z","kind":"simulation_started","detail":"Panda loaded with 7 DOF","mode":"DIRECT"}
+{"timestamp":"2026-12-09T18:41:06Z","kind":"object_spawned","detail":"cube_01"}
+{"timestamp":"2026-12-09T18:41:07Z","kind":"perception","detail":"red cube valid=False","confidence":0.98,"uncertainty_m":0.13754889369010925}
+{"timestamp":"2026-12-09T18:41:07Z","kind":"simulation_stopped","detail":"physics client disconnected"}
+{"timestamp":"2026-12-09T18:41:29Z","kind":"simulation_started","detail":"Panda loaded with 7 DOF","mode":"DIRECT"}
+{"timestamp":"2026-12-09T18:41:29Z","kind":"object_spawned","detail":"cube_01"}
+{"timestamp":"2026-12-09T18:41:30Z","kind":"perception","detail":"red cube valid=True","confidence":0.5123,"uncertainty_m":0.009505944326519966}
+{"timestamp":"2026-12-09T18:41:30Z","kind":"simulation_stopped","detail":"physics client disconnected"}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"simulation_started","detail":"Panda loaded with 7 DOF","mode":"DIRECT"}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"object_spawned","detail":"red_cube"}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"object_spawned","detail":"blue_cylinder"}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"object_spawned","detail":"small_box"}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"perception","detail":"blue cylinder valid=True","confidence":0.5283,"uncertainty_m":0.017268970608711243}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"perception","detail":"red cube valid=True","confidence":0.5123,"uncertainty_m":0.009505944326519966}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"perception","detail":"yellow box valid=True","confidence":0.4768,"uncertainty_m":0.007543780375272036}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"task_created","detail":"Pick the red cube.","task_id":"panda-4709c457d9"}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"task_state","detail":"task accepted","task_id":"panda-4709c457d9","state":"IDLE"}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"pick_started","detail":"Pick the red cube.","task_id":"panda-4709c457d9"}
+{"timestamp":"2026-12-09T18:41:44Z","kind":"task_state","detail":"capturing RGB-D and analysing","task_id":"panda-4709c457d9","state":"PERCEPTION"}
+{"timestamp":"2026-12-09T18:41:45Z","kind":"perception","detail":"blue cylinder valid=True","confidence":0.5283,"uncertainty_m":0.017268970608711243}
+{"timestamp":"2026-12-09T18:41:45Z","kind":"perception","detail":"red cube valid=True","confidence":0.5123,"uncertainty_m":0.009505944326519966}
+{"timestamp":"2026-12-09T18:41:45Z","kind":"perception","detail":"yellow box valid=True","confidence":0.4768,"uncertainty_m":0.007543780375272036}
+{"timestamp":"2026-12-09T18:41:45Z","kind":"task_state","detail":"Pick the red cube.","task_id":"panda-4709c457d9","state":"TARGET_SELECTION"}
+{"timestamp":"2026-12-09T18:41:45Z","kind":"task_state","detail":"generating and validating candidates","task_id":"panda-4709c457d9","state":"GRASP_PLANNING"}
+{"timestamp":"2026-12-09T18:44:57Z","kind":"simulation_started","detail":"Panda loaded with 7 DOF","mode":"DIRECT"}
+{"timestamp":"2026-12-09T18:44:57Z","kind":"simulation_stopped","detail":"physics client disconnected"}
+{"timestamp":"2026-12-09T18:45:31Z","kind":"simulation_started","detail":"Panda loaded with 7 DOF","mode":"DIRECT"}
+{"timestamp":"2026-12-09T18:48:13Z","kind":"simulation_started","detail":"Panda loaded with 7 DOF","mode":"DIRECT"}
+{"timestamp":"2026-12-09T18:48:14Z","kind":"simulation_stopped","detail":"physics client disconnected"}
+{"timestamp":"2026-12-09T18:48:23Z","kind":"simulation_started","detail":"Panda loaded with 7 DOF","mode":"DIRECT"}
+{"timestamp":"2026-12-09T18:48:23Z","kind":"object_spawned","detail":"red_cube"}
+{"timestamp":"2026-12-09T18:48:23Z","kind":"object_spawned","detail":"blue_cylinder"}
+{"timestamp":"2026-12-09T18:48:23Z","kind":"object_spawned","detail":"small_box"}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"perception","detail":"blue cylinder valid=True","confidence":0.5283,"uncertainty_m":0.017268970608711243}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"perception","detail":"red cube valid=True","confidence":0.5123,"uncertainty_m":0.009505944326519966}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"perception","detail":"yellow box valid=True","confidence":0.4768,"uncertainty_m":0.007543780375272036}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"task_created","detail":"Pick the red cube.","task_id":"panda-0e9169f5e0"}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"task_state","detail":"task accepted","task_id":"panda-0e9169f5e0","state":"IDLE"}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"task_state","detail":"capturing RGB-D and analysing","task_id":"panda-0e9169f5e0","state":"PERCEPTION"}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"pick_started","detail":"Pick the red cube.","task_id":"panda-0e9169f5e0"}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"perception","detail":"blue cylinder valid=True","confidence":0.5283,"uncertainty_m":0.017268970608711243}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"perception","detail":"red cube valid=True","confidence":0.5123,"uncertainty_m":0.009505944326519966}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"perception","detail":"yellow box valid=True","confidence":0.4768,"uncertainty_m":0.007543780375272036}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"task_state","detail":"Pick the red cube.","task_id":"panda-0e9169f5e0","state":"TARGET_SELECTION"}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"task_state","detail":"generating and validating candidates","task_id":"panda-0e9169f5e0","state":"GRASP_PLANNING"}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"task_state","detail":"opening gripper and moving above target","task_id":"panda-0e9169f5e0","state":"PREGRASP"}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"motion","detail":"COMPLETED","status":"COMPLETED","waypoints":26}
+{"timestamp":"2026-12-09T18:48:24Z","kind":"task_state","detail":"descending to grasp pose (attempt 1)","task_id":"panda-0e9169f5e0","state":"APPROACH"}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"motion","detail":"COMPLETED","status":"COMPLETED","waypoints":10}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"task_state","detail":"closing fingers","task_id":"panda-0e9169f5e0","state":"GRASP"}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"task_state","detail":"checking contacts and physical lift","task_id":"panda-0e9169f5e0","state":"GRASP_VERIFICATION"}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"motion","detail":"COMPLETED","status":"COMPLETED","waypoints":3}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"task_state","detail":"lifting to transfer height","task_id":"panda-0e9169f5e0","state":"LIFT"}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"motion","detail":"COMPLETED","status":"COMPLETED","waypoints":12}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"task_state","detail":"moving to placement area","task_id":"panda-0e9169f5e0","state":"TRANSFER"}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"motion","detail":"COMPLETED","status":"COMPLETED","waypoints":21}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"task_state","detail":"lowering the object","task_id":"panda-0e9169f5e0","state":"PLACE_APPROACH"}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"motion","detail":"COMPLETED","status":"COMPLETED","waypoints":9}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"task_state","detail":"object at destination; releasing","task_id":"panda-0e9169f5e0","state":"PLACE"}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"task_state","detail":"opening gripper","task_id":"panda-0e9169f5e0","state":"RELEASE"}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"task_state","detail":"confirming the object stayed behind","task_id":"panda-0e9169f5e0","state":"RELEASE_VERIFICATION"}
+{"timestamp":"2026-12-09T18:48:25Z","kind":"task_state","detail":"retreating and returning home","task_id":"panda-0e9169f5e0","state":"RETREAT"}
+{"timestamp":"2026-12-09T18:48:26Z","kind":"motion","detail":"COMPLETED","status":"COMPLETED","waypoints":11}
+{"timestamp":"2026-12-09T18:48:26Z","kind":"motion","detail":"COMPLETED","status":"COMPLETED","waypoints":7}
+{"timestamp":"2026-12-09T18:48:26Z","kind":"task_state","detail":"pick-and-place verified","task_id":"panda-0e9169f5e0","state":"COMPLETED"}
+{"timestamp":"2026-12-09T18:48:26Z","kind":"task_finished","detail":"COMPLETED success=True","task_id":"panda-0e9169f5e0","lift_m":0.16994751755066878}
+{"timestamp":"2026-12-09T18:48:26Z","kind":"simulation_stopped","detail":"physics client disconnected"}

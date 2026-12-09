@@ -671,6 +671,27 @@ html.light body { background: var(--bg); color: var(--text); }
 }
 .lab-bottom .selected-row, .data-table tr.selected-row { background: rgba(98, 217, 155, .08); }
 
+/* --------------------------------------------------- Panda 7-DOF simulation */
+.panda-inputs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .35rem;
+  margin-bottom: .5rem;
+}
+.panda-inputs label { display: flex; flex-direction: column; gap: .15rem; font-size: .72rem; color: var(--muted); }
+.panda-inputs input { width: 100%; min-width: 0; }
+.panda-cartesian { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; margin-bottom: .5rem; }
+.panda-cartesian label { display: flex; flex-direction: column; gap: .15rem; font-size: .72rem; color: var(--muted); }
+.panda-cartesian .button { grid-column: 1 / -1; }
+.panda-spawn { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .35rem; margin-bottom: .5rem; }
+.panda-spawn label { display: flex; flex-direction: column; gap: .15rem; font-size: .72rem; color: var(--muted); }
+.panda-spawn label:first-child { grid-column: 1 / -1; }
+.panda-spawn .button { grid-column: 1 / -1; }
+.panda-layout .lab-frame { min-height: 240px; }
+@media (max-width: 1200px) {
+  .panda-layout { grid-template-columns: 1fr 1fr; }
+}
+
 /* ------------------------------------------------------------- Phase 10 fleet */
 .fleet-grid {
   display: grid;

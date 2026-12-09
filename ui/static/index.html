@@ -40,6 +40,7 @@
         <li><a class="nav-link" href="#/vision" data-route="vision"><span aria-hidden="true">◉</span> Vision Intelligence</a></li>
         <li><a class="nav-link" href="#/models" data-route="models"><span aria-hidden="true">▣</span> Models</a></li>
         <li><a class="nav-link" href="#/robot-lab" data-route="robot-lab"><span aria-hidden="true">⌬</span> Robot Lab</a></li>
+        <li><a class="nav-link" href="#/panda" data-route="panda"><span aria-hidden="true">⚙</span> Panda 7-DOF</a></li>
         <li><a class="nav-link" href="#/decisions" data-route="decisions"><span aria-hidden="true">≡</span> Decisions</a></li>
         <li><a class="nav-link" href="#/tree" data-route="tree"><span aria-hidden="true">⑂</span> Decision tree</a></li>
         <li><a class="nav-link" href="#/savings" data-route="savings"><span aria-hidden="true">％</span> Savings</a></li>
@@ -932,6 +933,140 @@
           </div>
           <p id="rl-warnings" class="source-line" role="status"></p>
         </section>
+      </section>
+
+      <!-- ========================================================== PANDA -->
+      <section id="screen-panda" class="screen" data-screen="panda" hidden>
+        <div class="screen-head">
+          <div>
+            <h2>Panda 7-DOF simulation</h2>
+            <p class="screen-sub">Franka Emika Panda, real PyBullet physics, RGB-D perception and autonomous pick-and-place. Simulation only.</p>
+          </div>
+          <div class="screen-badges">
+            <span class="badge env-badge" data-env>environment: …</span>
+            <span id="pd-run-badge" class="badge">simulation: stopped</span>
+            <span id="pd-estop-badge" class="badge">estop: clear</span>
+            <span id="pd-perception-badge" class="badge">perception: …</span>
+          </div>
+        </div>
+
+        <div class="lab-layout panda-layout">
+          <section class="panel lab-left" aria-labelledby="pd-robot-title">
+            <div class="panel-head"><h3 id="pd-robot-title">Robot state</h3><span id="pd-pill" class="state state-unknown">? stopped</span></div>
+            <dl class="lab-facts">
+              <div><dt>Engine</dt><dd id="pd-engine">—</dd></div>
+              <div><dt>Sim time</dt><dd id="pd-sim-time">—</dd></div>
+              <div><dt>Model</dt><dd id="pd-model">Franka Panda</dd></div>
+              <div><dt>DOF</dt><dd id="pd-dof">7 + gripper</dd></div>
+            </dl>
+            <label class="lab-field">Simulation speed
+              <select id="pd-speed">
+                <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+              </select>
+            </label>
+            <div class="button-row">
+              <button id="pd-start" class="button primary" type="button" data-write="true">Start / connect</button>
+              <button id="pd-reset" class="button" type="button" data-write="true">Reset world</button>
+              <button id="pd-pause" class="button" type="button" data-write="true">Pause</button>
+              <button id="pd-resume" class="button ghost" type="button" data-write="true">Resume</button>
+            </div>
+            <div class="button-row">
+              <button id="pd-home" class="button" type="button" data-write="true">Home</button>
+              <button id="pd-open" class="button" type="button" data-write="true">Open gripper</button>
+              <button id="pd-close" class="button" type="button" data-write="true">Close gripper</button>
+            </div>
+            <div class="button-row">
+              <button id="pd-estop" class="button danger" type="button" data-write="true">Emergency stop</button>
+              <button id="pd-estop-clear" class="button ghost" type="button" data-write="true">Clear estop</button>
+            </div>
+            <p class="source-line">Software stop for the simulation. Not a hardware emergency stop.</p>
+            <div class="table-wrap">
+              <table class="data-table"><thead><tr><th>Joint</th><th>Position</th><th>Velocity</th><th>Limits</th></tr></thead><tbody id="pd-joints"></tbody></table>
+            </div>
+            <h4 class="lab-subhead">Joint-space target (rad)</h4>
+            <div id="pd-joint-inputs" class="panda-inputs"></div>
+            <button id="pd-move-joints" class="button" type="button" data-write="true">Move joints</button>
+            <h4 class="lab-subhead">End effector</h4>
+            <dl class="lab-facts">
+              <div><dt>World x/y/z</dt><dd id="pd-ee">—</dd></div>
+              <div><dt>Euler</dt><dd id="pd-euler">—</dd></div>
+              <div><dt>Gripper width</dt><dd id="pd-width">—</dd></div>
+            </dl>
+            <h4 class="lab-subhead">Cartesian target (m)</h4>
+            <div class="panda-cartesian">
+              <label>X <input id="pd-x" type="number" step="0.01" value="0.45"></label>
+              <label>Y <input id="pd-y" type="number" step="0.01" value="0.00"></label>
+              <label>Z <input id="pd-z" type="number" step="0.01" value="0.50"></label>
+              <button id="pd-move-cartesian" class="button" type="button" data-write="true">Move to position</button>
+            </div>
+          </section>
+
+          <section class="panel lab-center" aria-labelledby="pd-view-title">
+            <div class="panel-head"><h3 id="pd-view-title">RGB-D camera</h3><span id="pd-frame-time" class="muted">no frame</span></div>
+            <div class="lab-frame">
+              <img id="pd-frame" alt="Panda workcell RGB camera view with detected object boxes">
+              <svg id="pd-overlay" class="lab-overlay" viewBox="0 0 640 480" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+            <p id="pd-frame-note" class="source-line">Perception uses the RGB image for labels and the depth buffer for 3-D position. No ground-truth pose is used for grasping.</p>
+            <form id="pd-pick-form" class="lab-instruction">
+              <label class="lab-field wide">Pick instruction
+                <input id="pd-instruction" type="text" maxlength="200" value="Pick the red cube." autocomplete="off">
+              </label>
+              <button id="pd-pick" class="button primary" type="submit" data-write="true">Run pick-and-place</button>
+            </form>
+            <div class="button-row">
+              <button id="pd-perception" class="button" type="button" data-write="true">Run perception</button>
+              <button id="pd-capture" class="button" type="button">Capture frame</button>
+            </div>
+            <p id="pd-message" class="control-message" role="status" aria-live="polite"></p>
+            <h4 class="lab-subhead">Pick-and-place state machine</h4>
+            <div class="lab-bottom-grid">
+              <div>
+                <span id="pd-task-state" class="state state-unknown">IDLE</span>
+                <ol id="pd-timeline" class="lab-timeline"></ol>
+              </div>
+              <div>
+                <dl class="lab-facts">
+                  <div><dt>Task</dt><dd id="pd-task-id">none</dd></div>
+                  <div><dt>Target</dt><dd id="pd-task-target">none</dd></div>
+                  <div><dt>Lift</dt><dd id="pd-task-lift">—</dd></div>
+                  <div><dt>Place error</dt><dd id="pd-task-place">—</dd></div>
+                  <div><dt>Grasp contacts</dt><dd id="pd-task-contacts">—</dd></div>
+                </dl>
+              </div>
+            </div>
+          </section>
+
+          <aside class="panel lab-right" aria-labelledby="pd-objects-title">
+            <div class="panel-head"><h3 id="pd-objects-title">Detections and objects</h3><span id="pd-object-count" class="muted">0 objects</span></div>
+            <div class="table-wrap">
+              <table class="data-table"><thead><tr><th>Detection</th><th>Conf.</th><th>World x/y/z</th><th>±m</th></tr></thead><tbody id="pd-detections"></tbody></table>
+            </div>
+            <p id="pd-detections-empty" class="empty-state" hidden>No perception run yet.</p>
+            <p id="pd-selection" class="source-line">No target selected.</p>
+            <div class="table-wrap">
+              <table class="data-table"><thead><tr><th>Object</th><th>Position</th><th>Mass</th><th></th></tr></thead><tbody id="pd-objects"></tbody></table>
+            </div>
+            <h4 class="lab-subhead">Spawn object</h4>
+            <div class="panda-spawn">
+              <label>Kind
+                <select id="pd-spawn-kind">
+                  <option value="cube">cube</option><option value="cylinder">cylinder</option>
+                  <option value="cuboid">cuboid</option><option value="sphere">sphere</option>
+                  <option value="small_box">small box</option>
+                </select>
+              </label>
+              <label>X <input id="pd-spawn-x" type="number" step="0.01" value="0.45"></label>
+              <label>Y <input id="pd-spawn-y" type="number" step="0.01" value="-0.10"></label>
+              <label>Mass <input id="pd-spawn-mass" type="number" step="0.01" value="0.10" min="0.01"></label>
+              <button id="pd-spawn" class="button" type="button" data-write="true">Spawn</button>
+            </div>
+            <p class="source-line">Object table is simulator ground truth for evaluation and collision filtering only.</p>
+            <h4 class="lab-subhead">Safety and metrics</h4>
+            <ul id="pd-events" class="lab-events"></ul>
+          </aside>
+        </div>
       </section>
 
       <!-- toast container -->

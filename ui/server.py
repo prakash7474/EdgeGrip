@@ -36,6 +36,7 @@ from edgegrip.decisions.log import DECIDERS, OUTCOMES
 from edgegrip.fleet.api import create_fleet_router
 from edgegrip.fleet.manager import FleetManager
 from edgegrip.models.registry import ModelRegistryError
+from edgegrip.panda_sim.api import create_panda_router
 from edgegrip.providers.manager import ProviderManager
 from edgegrip.providers.registry import RegistryError
 from edgegrip.robot_lab.api import create_robot_lab_router
@@ -208,6 +209,7 @@ def create_app(
     manifest_path: str | Path | None = None,
     decision_log_path: str | Path | None = None,
     robot_lab: Any = None,
+    panda_sim: Any = None,
     fleet: FleetManager | None = None,
     vision: Any = None,
 ) -> FastAPI:
@@ -229,6 +231,9 @@ def create_app(
             engine is built from ``ROBOT_LAB_*`` environment settings on the
             first request to ``/api/robot-lab/*``; it never starts PyBullet at
             app startup.
+        panda_sim: Optional Panda 7-DOF engine for tests. When omitted it is
+            built lazily on the first ``/api/panda/*`` request and never opens
+            a physics client until ``POST /api/panda/start``.
         fleet: Optional Phase 10 fleet manager for tests. When omitted it is
             created on the first ``/api/fleet/*`` request, so no SSH, Docker or
             monitoring work happens at startup.
@@ -280,6 +285,17 @@ def create_app(
         return app.state.robot_lab
 
     app.include_router(create_robot_lab_router(provide_robot_lab))
+
+    app.state.panda_sim = panda_sim
+
+    def provide_panda_sim() -> Any:
+        if app.state.panda_sim is None:
+            from edgegrip.panda_sim.engine import PandaSimEngine
+
+            app.state.panda_sim = PandaSimEngine()
+        return app.state.panda_sim
+
+    app.include_router(create_panda_router(provide_panda_sim))
 
     app.state.vision = vision
 

@@ -5,7 +5,7 @@
   const TOKEN_KEY = "edgegrip-ui-token";
   const BANNER_TEXT = "SIMULATED DATA - NOT A MEASUREMENT";
   const ROUTES = [
-    "home", "providers", "fleet", "vision", "models", "robot-lab", "decisions",
+    "home", "providers", "fleet", "vision", "models", "robot-lab", "panda", "decisions",
     "tree", "savings", "routing", "runs", "evidence",
     "alerts", "reports", "settings", "help",
   ];
@@ -49,6 +49,12 @@
     visionStream: null,
     visionCameraOn: false,
     visionCameraBusy: false,
+    panda: null,
+    pandaWired: false,
+    pandaPoll: null,
+    pandaBusy: false,
+    pandaFrameUrl: null,
+    pandaFrameLoading: false,
   };
 
   const authHeaders = (extra = {}) => {
@@ -235,6 +241,10 @@
       state.fleetPoll = null;
     }
     if (route !== "vision") stopVisionCamera(true);
+    if (route !== "panda") {
+      clearInterval(state.pandaPoll);
+      state.pandaPoll = null;
+    }
     loadRoute(route);
   };
 
@@ -246,6 +256,7 @@
       else if (route === "vision") await loadVision();
       else if (route === "models") await loadModels();
       else if (route === "robot-lab") await loadRobotLab();
+      else if (route === "panda") await loadPanda();
       else if (route === "decisions") await loadDecisions();
       else if (route === "tree") await loadTree();
       else if (route === "savings") await loadSavings();
@@ -1702,6 +1713,284 @@
       const mode = $("rl-mode").value;
       if (mode === "AUTO_SIMULATION" && !window.confirm("AUTO_SIMULATION runs validated picks without a second approval. Simulation only. Continue?")) return;
       robotLabAction("Mode change", () => postJson("/api/robot-lab/mode", { mode, confirm: true }));
+    });
+  };
+
+  // --------------------------------------------------------------- panda
+  const pandaMessage = (text, kind = "") => {
+    const element = $("pd-message");
+    if (!element) return;
+    element.textContent = text;
+    element.className = `control-message${kind ? ` ${kind}` : ""}`;
+  };
+
+  const renderPandaOverlay = () => {
+    const svg = $("pd-overlay");
+    if (!svg) return;
+    const status = state.panda || {};
+    const camera = status.config?.camera || {};
+    const width = camera.width || 640;
+    const height = camera.height || 480;
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.replaceChildren();
+    const observations = status.last_perception?.observations || [];
+    const ns = "http://www.w3.org/2000/svg";
+    for (const obs of observations) {
+      const box = obs.bounding_box;
+      if (!box) continue;
+      const rect = document.createElementNS(ns, "rect");
+      rect.setAttribute("x", box.x1);
+      rect.setAttribute("y", box.y1);
+      rect.setAttribute("width", Math.max(1, box.x2 - box.x1));
+      rect.setAttribute("height", Math.max(1, box.y2 - box.y1));
+      rect.setAttribute("class", obs.valid ? "box" : "box unreachable");
+      svg.appendChild(rect);
+      const text = document.createElementNS(ns, "text");
+      text.setAttribute("x", box.x1 + 2);
+      text.setAttribute("y", Math.max(12, box.y1 - 4));
+      text.setAttribute("class", "label");
+      text.textContent = `${obs.label} ${Number(obs.confidence).toFixed(2)}`;
+      svg.appendChild(text);
+    }
+  };
+
+  const loadPandaFrame = async (force = false) => {
+    if (state.pandaFrameLoading) return;
+    state.pandaFrameLoading = true;
+    try {
+      const query = force ? `?t=${Date.now()}` : "";
+      const response = await fetch(`/api/panda/stream/frame${query}`, {
+        headers: authHeaders(),
+        cache: "no-store",
+      });
+      if (response.status === 401) { showAuth(); return; }
+      if (!response.ok) { return; }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const image = $("pd-frame");
+      image.onload = () => {
+        if (state.pandaFrameUrl) URL.revokeObjectURL(state.pandaFrameUrl);
+        state.pandaFrameUrl = url;
+        renderPandaOverlay();
+      };
+      image.src = url;
+      $("pd-frame-time").textContent = `frame ${formatTime(new Date().toISOString())}`;
+    } catch (_) {
+      /* frame is optional while the simulation is stopped */
+    } finally {
+      state.pandaFrameLoading = false;
+    }
+  };
+
+  const renderPanda = () => {
+    const status = state.panda;
+    if (!status) return;
+    const started = Boolean(status.started);
+    const safety = status.safety || {};
+    $("pd-run-badge").textContent = `simulation: ${started ? "running" : "stopped"}`;
+    $("pd-estop-badge").textContent = `estop: ${safety.estop ? "LATCHED" : "clear"}`;
+    $("pd-perception-badge").textContent = `perception: ${status.perception?.backend || "—"}`;
+    $("pd-engine").textContent = status.simulation ? `${status.simulation.mode} · ${status.simulation.engine}` : "—";
+    $("pd-sim-time").textContent = status.simulation ? `${Number(status.simulation.sim_time_s).toFixed(2)} s` : "—";
+    $("pd-dof").textContent = status.robot ? `${status.robot.dof} + ${status.robot.finger_joints?.length || 2} gripper` : "7 + gripper";
+    const pill = $("pd-pill");
+    pill.className = `state ${safety.estop ? "state-failed" : started ? (safety.paused ? "state-degraded" : "state-healthy") : "state-unknown"}`;
+    pill.textContent = safety.estop ? "■ ESTOP" : !started ? "? stopped" : safety.paused ? "▲ paused" : "● ready";
+    $("pd-estop-badge").className = `badge ${safety.estop ? "warn" : ""}`;
+    $("pd-frame-note").textContent = status.perception?.depth_source
+      ? `Labels: ${status.perception.backend}. Depth: ${status.perception.depth_source}. Ground-truth pose is not used for grasping.`
+      : "Start the simulation to capture frames.";
+
+    const joints = $("pd-joints");
+    joints.replaceChildren();
+    for (const joint of status.joints || []) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", joint.name.replace("panda_joint", "J"));
+      addText(tr, "td", `${Number(joint.position_deg).toFixed(1)}°`);
+      addText(tr, "td", `${Number(joint.velocity_rad_s).toFixed(2)}`);
+      addText(tr, "td", `${Number(joint.lower_rad).toFixed(2)} … ${Number(joint.upper_rad).toFixed(2)}`);
+      joints.appendChild(tr);
+    }
+    for (let index = 0; index < 7; index += 1) {
+      const input = $(`pd-j${index}`);
+      if (!input) continue;
+      const joint = (status.joints || [])[index];
+      if (joint && document.activeElement !== input) input.value = Number(joint.position_rad).toFixed(3);
+    }
+    const pose = status.end_effector?.world?.position;
+    $("pd-ee").textContent = pose
+      ? `${Number(pose.x).toFixed(3)}, ${Number(pose.y).toFixed(3)}, ${Number(pose.z).toFixed(3)} m`
+      : "—";
+    $("pd-euler").textContent = status.end_effector?.euler_deg
+      ? status.end_effector.euler_deg.map((value) => Number(value).toFixed(1)).join(", ") + "°"
+      : "—";
+    $("pd-width").textContent = status.gripper
+      ? `${(Number(status.gripper.width_m) * 1000).toFixed(1)} mm`
+      : "—";
+
+    const observations = status.last_perception?.observations || [];
+    const detections = $("pd-detections");
+    detections.replaceChildren();
+    $("pd-detections-empty").hidden = observations.length > 0;
+    for (const obs of observations) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", obs.label);
+      addText(tr, "td", Number(obs.confidence).toFixed(2));
+      const world = obs.world_position || {};
+      addText(tr, "td", `${Number(world.x).toFixed(3)}, ${Number(world.y).toFixed(3)}, ${Number(world.z).toFixed(3)}`);
+      addText(tr, "td", Number(obs.uncertainty_m).toFixed(3));
+      detections.appendChild(tr);
+    }
+    $("pd-selection").textContent = status.last_perception?.selection_reason || "No target selected.";
+
+    const objects = status.objects || [];
+    $("pd-object-count").textContent = `${objects.length} object${objects.length === 1 ? "" : "s"}`;
+    const rows = $("pd-objects");
+    rows.replaceChildren();
+    for (const item of objects) {
+      const tr = document.createElement("tr");
+      addText(tr, "td", `${item.kind} #${item.body_id}`);
+      addText(tr, "td", `${Number(item.position.x).toFixed(3)}, ${Number(item.position.y).toFixed(3)}, ${Number(item.position.z).toFixed(3)}`);
+      addText(tr, "td", Number(item.mass_kg).toFixed(2));
+      const cell = document.createElement("td");
+      const button = document.createElement("button");
+      button.className = "button ghost row-action";
+      button.type = "button";
+      button.dataset.write = "true";
+      button.textContent = "Remove";
+      button.addEventListener("click", () => pandaAction("Remove object", () => api(`/api/panda/objects/${encodeURIComponent(item.name)}`, { method: "DELETE" })));
+      cell.appendChild(button);
+      tr.appendChild(cell);
+      rows.appendChild(tr);
+    }
+
+    const tasks = status.tasks?.tasks || [];
+    const activeId = status.tasks?.active_task_id;
+    const task = tasks.find((entry) => entry.task_id === activeId) || tasks[0] || null;
+    const taskState = task?.state || "IDLE";
+    const statePill = $("pd-task-state");
+    statePill.textContent = taskState;
+    statePill.className = `state ${taskState === "COMPLETED" ? "state-healthy" : ["FAILED", "EMERGENCY_STOP"].includes(taskState) ? "state-failed" : taskState === "IDLE" ? "state-unknown" : "state-degraded"}`;
+    $("pd-task-id").textContent = task?.task_id || "none";
+    $("pd-task-target").textContent = task?.target ? `${task.target.label} · ${task.target.estimate_error_m ?? "?"} m est. error` : "none";
+    $("pd-task-lift").textContent = task?.lift_m === null || task?.lift_m === undefined ? "—" : `${(task.lift_m * 1000).toFixed(1)} mm`;
+    $("pd-task-place").textContent = task?.place_error_m === null || task?.place_error_m === undefined ? "—" : `${(task.place_error_m * 1000).toFixed(1)} mm`;
+    const contacts = task?.contacts?.grasp || task?.contacts || null;
+    $("pd-task-contacts").textContent = contacts?.grasped === undefined ? "—" : `${contacts.grasped ? "grasped" : "no grasp"} · L${contacts.left_contacts} R${contacts.right_contacts}`;
+    const timeline = $("pd-timeline");
+    timeline.replaceChildren();
+    for (const event of (task?.history || []).slice(-14)) {
+      const li = document.createElement("li");
+      li.appendChild(document.createTextNode(`${event.state}${event.detail ? ` — ${event.detail}` : ""}`));
+      timeline.appendChild(li);
+    }
+
+    const events = $("pd-events");
+    events.replaceChildren();
+    for (const [name, metric] of Object.entries(status.metrics || {})) {
+      const li = document.createElement("li");
+      li.textContent = `${name}: p50 ${metric.p50_ms} ms · p95 ${metric.p95_ms} ms (${metric.count})`;
+      events.appendChild(li);
+    }
+    for (const event of (status.events || []).slice(-5)) {
+      const li = document.createElement("li");
+      li.textContent = `${event.kind}${event.detail ? ` — ${event.detail}` : ""}`;
+      events.appendChild(li);
+    }
+    renderPandaOverlay();
+  };
+
+  const refreshPanda = async (withFrame = false) => {
+    if (state.pandaBusy) return;
+    state.pandaBusy = true;
+    try {
+      state.panda = await api("/api/panda/status");
+      renderPanda();
+      if (withFrame || state.panda.started) await loadPandaFrame(withFrame);
+    } catch (error) {
+      if (error.message !== "API token required") pandaMessage(`Panda status unavailable: ${error.message}`, "error");
+    } finally {
+      state.pandaBusy = false;
+    }
+  };
+
+  const pandaAction = async (label, action, { quiet = false } = {}) => {
+    pandaMessage(`${label}…`);
+    try {
+      await action();
+      if (!quiet) pandaMessage(`${label}: ok`, "ok");
+      await refreshPanda(true);
+    } catch (error) {
+      pandaMessage(`${label} failed: ${error.message}`, "error");
+      await refreshPanda(false).catch(() => {});
+    }
+  };
+
+  const loadPanda = async () => {
+    wirePanda();
+    await refreshPanda(true);
+    if (!state.pandaPoll) {
+      state.pandaPoll = setInterval(() => {
+        if (currentRoute() === "panda") refreshPanda(false);
+      }, 2500);
+    }
+  };
+
+  const wirePanda = () => {
+    if (state.pandaWired) return;
+    state.pandaWired = true;
+    const jointInputs = $("pd-joint-inputs");
+    for (let index = 0; index < 7; index += 1) {
+      const label = document.createElement("label");
+      label.textContent = `J${index + 1}`;
+      const input = document.createElement("input");
+      input.id = `pd-j${index}`;
+      input.type = "number";
+      input.step = "0.01";
+      input.value = "0";
+      label.appendChild(input);
+      jointInputs.appendChild(label);
+    }
+    $("pd-start").addEventListener("click", () => pandaAction("Start simulation", () => postJson("/api/panda/start", {})));
+    $("pd-reset").addEventListener("click", () => {
+      if (!window.confirm("Reset the Panda world and cancel active tasks?")) return;
+      pandaAction("Reset", () => postJson("/api/panda/reset", {}));
+    });
+    $("pd-pause").addEventListener("click", () => pandaAction("Pause", () => postJson("/api/panda/pause", {})));
+    $("pd-resume").addEventListener("click", () => pandaAction("Resume", () => postJson("/api/panda/resume", {})));
+    $("pd-home").addEventListener("click", () => pandaAction("Home", () => postJson("/api/panda/move/home", {})));
+    $("pd-open").addEventListener("click", () => pandaAction("Open gripper", () => postJson("/api/panda/gripper/open", {})));
+    $("pd-close").addEventListener("click", () => pandaAction("Close gripper", () => postJson("/api/panda/gripper/close", {})));
+    $("pd-estop").addEventListener("click", () => {
+      if (!window.confirm("Latch the simulation emergency stop?")) return;
+      pandaAction("Emergency stop", () => postJson("/api/panda/estop", {}));
+    });
+    $("pd-estop-clear").addEventListener("click", () => pandaAction("Clear estop", () => postJson("/api/panda/estop/clear", {})));
+    $("pd-speed").addEventListener("change", () => pandaAction("Speed", () => postJson("/api/panda/speed", { speed: Number($("pd-speed").value) }), { quiet: true }));
+    $("pd-capture").addEventListener("click", () => loadPandaFrame(true));
+    $("pd-perception").addEventListener("click", () => pandaAction("Perception", () => postJson("/api/panda/perception/run", { instruction: $("pd-instruction").value.trim() })));
+    $("pd-pick-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const instruction = $("pd-instruction").value.trim();
+      if (!instruction) { pandaMessage("Enter an instruction.", "error"); return; }
+      pandaAction("Pick-and-place", () => postJson("/api/panda/pick", { instruction }));
+    });
+    $("pd-move-joints").addEventListener("click", () => {
+      const joints = [];
+      for (let index = 0; index < 7; index += 1) joints.push(Number($(`pd-j${index}`).value));
+      if (joints.some((value) => !Number.isFinite(value))) { pandaMessage("All joint targets must be numbers.", "error"); return; }
+      pandaAction("Joint move", () => postJson("/api/panda/move/joints", { joints }));
+    });
+    $("pd-move-cartesian").addEventListener("click", () => {
+      const position = [Number($("pd-x").value), Number($("pd-y").value), Number($("pd-z").value)];
+      if (position.some((value) => !Number.isFinite(value))) { pandaMessage("Cartesian target must be numeric.", "error"); return; }
+      pandaAction("Cartesian move", () => postJson("/api/panda/move/cartesian", { position }));
+    });
+    $("pd-spawn").addEventListener("click", () => {
+      const kind = $("pd-spawn-kind").value;
+      const z = { cube: 0.42, cylinder: 0.44, cuboid: 0.42, sphere: 0.42, small_box: 0.415 }[kind] || 0.42;
+      const position = [Number($("pd-spawn-x").value), Number($("pd-spawn-y").value), z];
+      pandaAction("Spawn", () => postJson("/api/panda/objects", { kind, position, mass: Number($("pd-spawn-mass").value) }));
     });
   };
 
