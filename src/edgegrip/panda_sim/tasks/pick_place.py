@@ -145,10 +145,12 @@ class PickPlaceTask:
 
     # --------------------------------------------------------------- helpers
     def _check_abort(self) -> None:
-        if self.record.cancel_event.is_set():
-            raise _TaskAborted("task cancelled")
+        # Check the hardware-style latch first: an estop also sets the cancel
+        # flag, and the task must report EMERGENCY_STOP rather than FAILED.
         if self.engine.safety.estop.latched:
             raise _EmergencyStop(self.engine.safety.estop.reason)
+        if self.record.cancel_event.is_set():
+            raise _TaskAborted("task cancelled")
 
     def _transition(self, state: TaskState, detail: str = "") -> None:
         self._check_abort()

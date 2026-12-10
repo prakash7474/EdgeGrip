@@ -34,7 +34,8 @@ def depth_buffer_to_metric(depth_buffer, near: float, far: float) -> np.ndarray:
     buffer = np.asarray(depth_buffer, dtype=np.float64)
     clipped = np.clip(buffer, 1e-9, 1.0)
     metric = far * near / (far - (far - near) * clipped)
-    metric[buffer >= 1.0] = 0.0  # sky / no hit
+    # ``np.where`` also handles scalar input used by unit tests.
+    metric = np.where(buffer >= 1.0, 0.0, metric)  # sky / no hit
     return metric.astype(np.float32)
 
 

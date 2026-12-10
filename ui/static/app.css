@@ -679,7 +679,7 @@ html.light body { background: var(--bg); color: var(--text); }
   margin-bottom: .5rem;
 }
 .panda-inputs label { display: flex; flex-direction: column; gap: .15rem; font-size: .72rem; color: var(--muted); }
-.panda-inputs input { width: 100%; min-width: 0; }
+.panda-inputs input { width: 100%; min-width: 0; font-size: .74rem; padding: .18rem .25rem; }
 .panda-cartesian { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; margin-bottom: .5rem; }
 .panda-cartesian label { display: flex; flex-direction: column; gap: .15rem; font-size: .72rem; color: var(--muted); }
 .panda-cartesian .button { grid-column: 1 / -1; }
@@ -687,6 +687,8 @@ html.light body { background: var(--bg); color: var(--text); }
 .panda-spawn label { display: flex; flex-direction: column; gap: .15rem; font-size: .72rem; color: var(--muted); }
 .panda-spawn label:first-child { grid-column: 1 / -1; }
 .panda-spawn .button { grid-column: 1 / -1; }
+.panda-spawn input, .panda-spawn select { width: 100%; min-width: 0; font-size: .74rem; padding: .18rem .25rem; }
+.panda-cartesian input { width: 100%; min-width: 0; }
 .panda-layout .lab-frame { min-height: 240px; }
 @media (max-width: 1200px) {
   .panda-layout { grid-template-columns: 1fr 1fr; }

@@ -1,3 +1,7 @@
-# Install in your existing EdgeGrip virtual environment or a separate simulator venv.
+# Panda 7-DOF simulation subsystem.
+# Install in the EdgeGrip virtual environment (Python 3.10+).
 pybullet>=3.2.6
+numpy>=1.26
+Pillow>=10.0,<12
+opencv-python>=4.9,<6
 pytest>=8.0

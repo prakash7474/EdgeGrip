@@ -1,0 +1,311 @@
+{
+  "generated_at": "2026-12-09T19:00:24Z",
+  "mode": "DIRECT (headless)",
+  "robot": {
+    "model": "Franka Emika Panda",
+    "urdf": "franka_panda/panda.urdf",
+    "dof": 7,
+    "gripper": "parallel jaw (panda_finger_joint1/2)",
+    "joints": [
+      {
+        "name": "panda_joint1",
+        "index": 0,
+        "type": "revolute",
+        "lower": -2.9671,
+        "upper": 2.9671,
+        "max_force": 87.0,
+        "max_velocity": 2.175,
+        "link": "panda_link1",
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "name": "panda_joint2",
+        "index": 1,
+        "type": "revolute",
+        "lower": -1.8326,
+        "upper": 1.8326,
+        "max_force": 87.0,
+        "max_velocity": 2.175,
+        "link": "panda_link2",
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "name": "panda_joint3",
+        "index": 2,
+        "type": "revolute",
+        "lower": -2.9671,
+        "upper": 2.9671,
+        "max_force": 87.0,
+        "max_velocity": 2.175,
+        "link": "panda_link3",
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "name": "panda_joint4",
+        "index": 3,
+        "type": "revolute",
+        "lower": -3.1416,
+        "upper": 0.0,
+        "max_force": 87.0,
+        "max_velocity": 2.175,
+        "link": "panda_link4",
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "name": "panda_joint5",
+        "index": 4,
+        "type": "revolute",
+        "lower": -2.9671,
+        "upper": 2.9671,
+        "max_force": 12.0,
+        "max_velocity": 2.61,
+        "link": "panda_link5",
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "name": "panda_joint6",
+        "index": 5,
+        "type": "revolute",
+        "lower": -0.0873,
+        "upper": 3.8223,
+        "max_force": 12.0,
+        "max_velocity": 2.61,
+        "link": "panda_link6",
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "name": "panda_joint7",
+        "index": 6,
+        "type": "revolute",
+        "lower": -2.9671,
+        "upper": 2.9671,
+        "max_force": 12.0,
+        "max_velocity": 2.61,
+        "link": "panda_link7",
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
+    ],
+    "finger_joints": [
+      {
+        "name": "panda_finger_joint1",
+        "index": 9,
+        "type": "prismatic",
+        "lower": 0.0,
+        "upper": 0.04,
+        "max_force": 20.0,
+        "max_velocity": 0.2,
+        "link": "panda_leftfinger",
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "name": "panda_finger_joint2",
+        "index": 10,
+        "type": "prismatic",
+        "lower": 0.0,
+        "upper": 0.04,
+        "max_force": 20.0,
+        "max_velocity": 0.2,
+        "link": "panda_rightfinger",
+        "axis": [
+          0.0,
+          -1.0,
+          0.0
+        ]
+      }
+    ],
+    "home_joints": [
+      0.0,
+      -0.785,
+      0.0,
+      -2.356,
+      0.0,
+      1.571,
+      0.785
+    ]
+  },
+  "camera": {
+    "width": 640,
+    "height": 480,
+    "fov_deg": 60.0,
+    "eye": [
+      0.45,
+      -0.72,
+      1.16
+    ],
+    "target": [
+      0.45,
+      0.02,
+      0.43
+    ],
+    "near": 0.05,
+    "far": 3.0,
+    "resolution": "640x480"
+  },
+  "workspace": {
+    "x_min": 0.2,
+    "x_max": 0.78,
+    "y_min": -0.28,
+    "y_max": 0.28,
+    "z_min": 0.4,
+    "z_max": 1.08
+  },
+  "benchmarks": {
+    "physics_240_steps_ms": 21.818,
+    "physics_frequency_hz": 10992.4,
+    "ik_solve_ms": 0.495,
+    "camera_capture_ms": 400.532,
+    "perception_ms": 446.532,
+    "motion_planning_ms": 6.43,
+    "motion_plan_method": "direct"
+  },
+  "runs": [
+    {
+      "run": 1,
+      "task_id": "panda-c5f6a2994c",
+      "state": "COMPLETED",
+      "success": true,
+      "reasons": [],
+      "lift_m": 0.16995,
+      "place_error_m": 0.001,
+      "grasp_contacts": {
+        "grasped": true,
+        "left_contacts": 1,
+        "right_contacts": 1,
+        "width_m": 0.03725,
+        "closing_blocked": true,
+        "reason": "both fingers in contact and closing blocked by the object"
+      },
+      "release_contacts": 0,
+      "estimate_error_m": 0.01595,
+      "object_start_m": [
+        0.45,
+        -0.08,
+        0.42
+      ],
+      "object_end_m": [
+        0.55126,
+        0.17944,
+        0.419
+      ],
+      "object_displacement_m": 0.2785,
+      "task_total_ms": 2789.529,
+      "perception_ms": 460.497,
+      "history": [
+        "IDLE",
+        "PERCEPTION",
+        "TARGET_SELECTION",
+        "GRASP_PLANNING",
+        "PREGRASP",
+        "APPROACH",
+        "GRASP",
+        "GRASP_VERIFICATION",
+        "LIFT",
+        "TRANSFER",
+        "PLACE_APPROACH",
+        "PLACE",
+        "RELEASE",
+        "RELEASE_VERIFICATION",
+        "RETREAT",
+        "COMPLETED"
+      ]
+    },
+    {
+      "run": 2,
+      "task_id": "panda-b5616168bd",
+      "state": "COMPLETED",
+      "success": true,
+      "reasons": [],
+      "lift_m": 0.16995,
+      "place_error_m": 0.001,
+      "grasp_contacts": {
+        "grasped": true,
+        "left_contacts": 1,
+        "right_contacts": 1,
+        "width_m": 0.03725,
+        "closing_blocked": true,
+        "reason": "both fingers in contact and closing blocked by the object"
+      },
+      "release_contacts": 0,
+      "estimate_error_m": 0.01595,
+      "object_start_m": [
+        0.45,
+        -0.08,
+        0.42
+      ],
+      "object_end_m": [
+        0.55126,
+        0.17944,
+        0.419
+      ],
+      "object_displacement_m": 0.2785,
+      "task_total_ms": 2795.326,
+      "perception_ms": 473.436,
+      "history": [
+        "IDLE",
+        "PERCEPTION",
+        "TARGET_SELECTION",
+        "GRASP_PLANNING",
+        "PREGRASP",
+        "APPROACH",
+        "GRASP",
+        "GRASP_VERIFICATION",
+        "LIFT",
+        "TRANSFER",
+        "PLACE_APPROACH",
+        "PLACE",
+        "RELEASE",
+        "RELEASE_VERIFICATION",
+        "RETREAT",
+        "COMPLETED"
+      ]
+    }
+  ],
+  "screenshots": [
+    "C:\\Users\\Prakash\\EdgeGrip\\docs\\panda_sim\\screenshots\\01_initial_rgb.png",
+    "C:\\Users\\Prakash\\EdgeGrip\\docs\\panda_sim\\screenshots\\02_workcell_3d.png",
+    "C:\\Users\\Prakash\\EdgeGrip\\docs\\panda_sim\\screenshots\\03_perception_overlay.png",
+    "C:\\Users\\Prakash\\EdgeGrip\\docs\\panda_sim\\screenshots\\04_depth.png",
+    "C:\\Users\\Prakash\\EdgeGrip\\docs\\panda_sim\\screenshots\\05_final_after_place.png",
+    "C:\\Users\\Prakash\\EdgeGrip\\docs\\panda_sim\\screenshots\\06_final_after_place.png"
+  ],
+  "success": true,
+  "limitations": [
+    "Simulation only; no physical actuator was commanded.",
+    "Colour-class perception is calibrated for the demo palette. Mirage is used when MIRAGE_ENABLED=true and the model is available.",
+    "Depth is the PyBullet depth buffer; uncertainty is reported per observation and unreliable estimates are rejected.",
+    "Collision-aware planning is RRT-Connect when a direct joint path collides; this workcell usually plans directly.",
+    "No GPU was used; timing numbers above are from this machine's CPU run."
+  ]
+}

@@ -49,6 +49,7 @@ def slerp(q1, q2, fraction: float) -> list[float]:
 class CartesianResult:
     status: str
     message: str = ""
+    code: str = ""
     target_position: tuple[float, float, float] | None = None
     target_orientation: tuple[float, float, float, float] | None = None
     waypoints: int = 0
@@ -69,6 +70,7 @@ class CartesianResult:
         return {
             "status": self.status,
             "message": self.message,
+            "code": self.code,
             "target_position": list(self.target_position) if self.target_position else None,
             "target_orientation": list(self.target_orientation) if self.target_orientation else None,
             "waypoints": self.waypoints,
@@ -127,7 +129,7 @@ class CartesianController:
             try:
                 self.safety.validate_cartesian_target(target, orientation)
             except SafetyViolation as exc:
-                return CartesianResult("SAFETY", str(exc))
+                return CartesianResult("SAFETY", str(exc), code=exc.code)
         if validate_workspace:
             reasons = self.workspace.validate_point(target)
             if reasons:
@@ -254,7 +256,7 @@ class CartesianController:
             try:
                 self.safety.validate_joint_target(target)
             except SafetyViolation as exc:
-                return CartesianResult("SAFETY", str(exc))
+                return CartesianResult("SAFETY", str(exc), code=exc.code)
         current = self.kinematics.get_joint_positions()
         plan = self.planner.plan_joint_path(current, target)
         if not plan.ok:

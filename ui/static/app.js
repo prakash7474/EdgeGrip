@@ -96,6 +96,7 @@
   const api = async (path, options = {}) => {
     const method = (options.method || "GET").toUpperCase();
     const headers = authHeaders(options.headers || {});
+    if (options.body !== undefined) headers["Content-Type"] = "application/json";
     if (method !== "GET" && state.csrf) headers["X-CSRF-Token"] = state.csrf;
     const response = await fetch(path, {
       method,
@@ -1849,7 +1850,7 @@
     rows.replaceChildren();
     for (const item of objects) {
       const tr = document.createElement("tr");
-      addText(tr, "td", `${item.kind} #${item.body_id}`);
+      addText(tr, "td", `${item.kind} · ${item.name}`);
       addText(tr, "td", `${Number(item.position.x).toFixed(3)}, ${Number(item.position.y).toFixed(3)}, ${Number(item.position.z).toFixed(3)}`);
       addText(tr, "td", Number(item.mass_kg).toFixed(2));
       const cell = document.createElement("td");

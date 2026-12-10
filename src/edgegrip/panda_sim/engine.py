@@ -258,6 +258,10 @@ class PandaSimEngine:
                 self.safety.end_motion()
             self.metrics.record("cartesian_motion_ms", (time.perf_counter() - started) * 1000.0)
             self._record_motion(position, result)
+            if result.status == "SAFETY":
+                from .errors import SafetyViolation
+
+                raise SafetyViolation(result.message, code=result.code or "SAFETY_VIOLATION")
             return result
 
     def move_joints(self, target, *, task=None) -> CartesianResult:
@@ -272,6 +276,10 @@ class PandaSimEngine:
             finally:
                 self.safety.end_motion()
             self._record_motion(target, result)
+            if result.status == "SAFETY":
+                from .errors import SafetyViolation
+
+                raise SafetyViolation(result.message, code=result.code or "SAFETY_VIOLATION")
             return result
 
     def move_home(self, *, task=None) -> CartesianResult:

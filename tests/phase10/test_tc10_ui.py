@@ -16,9 +16,9 @@ def test_tc10_12_fleet_screen_renders_in_the_console_shell(manager, tmp_path):
     assert 'data-screen="fleet"' in text
     assert "SSH machines" in text
     assert "Prepare VM script" in text
-    assert text.count('data-screen="') == 16
-    assert text.count("data-env") == 16
-    assert text.count("data-synthetic") == 16
+    assert text.count('data-screen="') == 17
+    assert text.count("data-env") == 17
+    assert text.count("data-synthetic") == 17
     assert 'src="http' not in text
 
     script = client.get("/static/app.js").text
