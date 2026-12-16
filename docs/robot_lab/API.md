@@ -10,7 +10,7 @@ Base: `http://127.0.0.1:8080`
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/robot-lab/status` | backend, perception mode, arm joints/limits, safety, inventory summary, metrics |
+| GET | `/api/robot-lab/status` | backend, perception mode, arm joints/limits, end effector, active tool, safety, inventory summary, metrics |
 | GET | `/api/robot-lab/scene` | inventory + labelled simulator ground truth + overlay points |
 | GET | `/api/robot-lab/frame` | cached simulated RGB JPEG (`no-store`) |
 | GET | `/api/robot-lab/objects` | object inventory with confidence, table coordinates, reachability and state |
@@ -20,6 +20,11 @@ Base: `http://127.0.0.1:8080`
 | POST | `/api/robot-lab/tasks` | parse an instruction and select/reserve one target |
 | POST | `/api/robot-lab/tasks/{task_id}/plan` | grasp plan + motion plan + validation |
 | POST | `/api/robot-lab/tasks/{task_id}/execute` | execute the validated plan in the simulator |
+| POST | `/api/robot-lab/joints` | command six joint targets (rad) inside the arm limits |
+| POST | `/api/robot-lab/tool` | attach `parallel` or `three_finger` through the tool changer |
+| POST | `/api/robot-lab/tool/detach` | detach the active tool |
+| POST | `/api/robot-lab/gripper` | open/close the active gripper or set `opening_m` |
+| GET | `/api/robot-lab/telemetry` | events, metrics and simulation-only flags |
 | POST | `/api/robot-lab/stop` | latch the simulation stop (not a hardware e-stop) |
 | POST | `/api/robot-lab/pause` / `/resume` | pause or resume the execution loop |
 | POST | `/api/robot-lab/clear-estop` | clear the simulation stop latch |
@@ -34,6 +39,13 @@ Base: `http://127.0.0.1:8080`
 
 ```json
 {"approved": true}
+```
+
+```json
+{"joints": [0.0, -1.39, 2.17, 0.0, 0.79, 0.0]}
+{"tool": "three_finger"}
+{"action": "close"}
+{"opening_m": 0.04}
 ```
 
 ```json
@@ -65,13 +77,13 @@ Base: `http://127.0.0.1:8080`
         "grasp_position": {"x": 0.0145, "y": 0.0502, "z": 0.768},
         "opening_m": 0.044,
         "quality": 0.83,
-        "joint_solution": [0.31, -1.08, 1.31, -1.80]
+        "joint_solution": [0.11, -0.81, 1.77, 0.00, 0.61, 0.11]
       },
       "reasons": []
     },
     "motion_plan": {
       "status": "VALID",
-      "waypoints": [{"label": "pre_grasp", "joints": [0.31, -1.02, 1.44, -1.99], "steps": 31}],
+      "waypoints": [{"label": "pre_grasp", "joints": [0.11, -0.85, 1.65, 0.00, 0.65, 0.11], "steps": 31}],
       "collision_checks": 2837
     },
     "result": null

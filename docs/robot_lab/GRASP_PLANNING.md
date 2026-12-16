@@ -26,7 +26,9 @@ detection. An optional mask can refine the direction. The estimate is labelled
 ### Candidates (`grasp/candidate_generator.py`)
 
 * offsets at -30 %, -12 %, +12 %, +30 % of the tool length from the centre,
-* top-down pose: tool tip at `table_top + max(height/2, 18 mm)`, wrist 11 cm above,
+* top-down pose: tool tip at `table_top + max(height/2, 18 mm)`, flange one
+  tool-tip offset (0.085 m) above the tip with the tool approach axis pointing
+  down,
 * approach 10 cm higher, lift 10 cm higher,
 * opening = handle width + 12 mm, preshape `spread`.
 
@@ -53,18 +55,17 @@ opening.
 
 ## Motion (`motion/`)
 
-`ArmKinematics.inverse()` solves a vertical-hand pose analytically:
+`ArmKinematics.inverse()` delegates to the six-axis Simulation V2 model
+(`edgegrip.simulation.robot.kinematics.RobotKinematics` and
+`edgegrip.simulation.planning.ik.solve_topdown_tip`).
 
-```text
-base yaw   = atan2(y - base_y, x - base_x)
-wrist     = tip + 0.11 m upward
-2R solve   = upper arm / forearm with elbow-up and elbow-down attempts
-wrist     = -90° - shoulder - elbow   (tool points down)
-```
-
-Both elbow solutions are tried against joint limits; unreachable or
-limit-violating targets return a reason instead of a clamped pose. The base
-aims at the target, so the hand yaw equals the base yaw (a 4-DOF limitation).
+* Target: tool tip at `(x, y, z)`, flange `tool_length` above it, tool +X axis
+  pointing straight down and the requested yaw about Z.
+* Solver: damped least-squares numerical IK with joint-limit clamping and
+  deterministic multi-start seeds; the 6-DOF arm can achieve the requested
+  hand yaw independently of the base angle.
+* Unreachable or non-converging targets return a reason instead of a clamped
+  pose; the reason is surfaced unchanged in the plan.
 
 `MotionPlanner` builds `home → pre_grasp → approach → close_fingers → lift`
 waypoints with interpolation steps derived from the joint velocity limits, and

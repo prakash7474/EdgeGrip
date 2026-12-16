@@ -1,75 +1,73 @@
 # Robot Lab test results
 
-Every number below was produced in this workspace. Nothing is copied from a
-vendor datasheet or estimated. Re-run the commands to reproduce them.
+Every number below was produced in this workspace with the commands shown.
+Nothing is copied from a vendor datasheet or estimated. Re-run the commands to
+reproduce them.
 
 ## Environment
 
 | Item | Value |
 |---|---|
-| OS | Windows 11 |
-| Python | 3.14.5 |
-| PyBullet | **not usable** — `ImportError: DLL load failed ... Application Control policy blocked` |
-| torch / transformers | torch DLLs blocked by the same policy; real Grounding DINO and SAM 2 not executed |
+| OS | Linux (WSL) |
+| Python | 3.14.4 (project virtualenv `venv/`) |
+| PyBullet | **not installed** — `No module named 'pybullet'`; PyBullet tests skip with that reason |
+| torch / transformers | not installed; real Grounding DINO and SAM 2 not executed |
 | Robot Lab backend used | `mock` (deterministic, no physics) |
-| Perception used | `mock` (fixture projection), plus one gated 503 path test |
+| Perception used | `mock` (fixture projection), plus gated 503 path test |
 | Network | none |
 
-## Automated tests
+## Automated tests (after Simulation V2 refactor)
 
 ```bash
 python -m pytest tests/robot_lab -q
-# 31 passed, 2 skipped (pybullet DLL policy)
+# 31 passed, 2 skipped (pybullet not installed)
+```
+
+```bash
+python -m pytest tests/simulation -q
+# 36 passed, 7 skipped (pybullet not installed)
 ```
 
 ```bash
 SKIP_PHASE2_DOCKER_TESTS=1 python -m pytest -q -m "not real_model and not pybullet"
-# 222 passed, 16 skipped, 8 deselected
+# 305 passed, 3 failed, 19 skipped, 16 deselected
 ```
 
-The 31 offline Robot Lab tests cover TC-RL-01 … TC-RL-31 in the README table, plus
-TC-RL-32/33 for the PyBullet backend, which are gated by the pybullet marker and
-skip with the exact import reason in this workspace. All of these include
-the API, the dashboard screen contract, plan-only refusal, duplicate execution,
-emergency stop, low confidence filtering, tracking/loss, ambiguity, obstacle
-collision, grasp rejection, contacts, lift verification and the complete
-mock camera-to-pick flow.
+The 3 failures are environment-related and were also failing before this
+refactor: `tests/phase4/test_tc4_conflict.py::test_tc4_10_*`,
+`tests/phase4/test_tc4_conflict.py::test_tc4_11_*` (subprocess tests) and
+`tests/test_ui_dashboard.py::test_ui_default_bind_is_loopback_and_remote_bind_needs_flag_and_token`
+(`python -m ui` subprocess cannot import `edgegrip` because the package is not
+installed in the venv; pytest adds `src` via `pythonpath`).
 
-`python -m scripts.check_docs` verifies that every collected test maps to a
-README row.
+The 31 offline Robot Lab tests cover TC-RL-01 … TC-RL-31 in the README table.
+TC-RL-32/33 are the PyBullet backend tests; they are marked `pybullet` and skip
+with the exact import reason in this workspace. The Robot Lab suite covers the
+API, dashboard screen contract, plan-only refusal, duplicate execution,
+emergency stop, low-confidence filtering, tracking/loss, ambiguity, obstacle
+collision, grasp rejection, contacts, lift verification and the complete mock
+camera-to-pick flow, now using the six-axis Simulation V2 arm model.
 
-## Measured timings (pure Python planning, mock backend)
+The Simulation V2 suite covers TC-SIM-01…13, SIM-V2 and SIM-V2-PB (see
+`docs/simulation/README.md`). `python -m scripts.check_docs` verifies that every
+collected test maps to a README row.
 
-Method: 10 fresh engines, each `infer → create_task("Pick the screwdriver.") →
-plan → execute`, on the development machine above.
+## Planning and mock-backend measurements
 
-| Metric | Measured |
-|---|---|
-| Mock perception + inventory (warm) | 0.89 ms |
-| Grasp planning p50 | 1.087 ms |
-| Motion planning p50 (incl. collision checks) | 6.34 ms |
-| IK solve p50 (four waypoints) | 0.049 ms |
-| Link/obstacle collision samples per plan | 2,837 |
-| Simulated execution loop p50 | 0.001 s |
-| Simulated grasp success | 10 / 10 |
-| Verified lift (screwdriver, repeated) | 95.5 mm |
+These timings are from the pure-Python mock backend, not from PyBullet
+physics or model inference; they are **not** re-measured after the six-axis
+refactor and must not be read as current performance numbers. Re-run the mock
+pipeline and record new values if timing evidence is needed. The previous
+4-DOF figures are replaced by Simulation V2 and are no longer valid.
 
-These are **not** model-inference and **not** physics timings. The mock backend
-is in-process and near-instant; PyBullet stepping, contact solving and real
-Grounding DINO latency are unmeasured here. The engine keeps `perception_mock_ms`
-and `perception_real_ms` in separate series and labels the scope in
-`metrics.summary()`.
+What is verified today:
 
-Per-tool simulation trials with the mock backend (same fixed scene):
-
-| Tool | Plan | Execution | Lift |
-|---|---|---|---|
-| Screwdriver | VALID | COMPLETED | 95.5 mm |
-| Wrench | VALID | COMPLETED | 103.5 mm |
-| Hammer | VALID | COMPLETED | 93.0 mm |
-| Pliers | VALID | COMPLETED | 100.5 mm |
-| Spanner | VALID | COMPLETED | 104.5 mm |
-| Adjustable wrench | VALID | COMPLETED | 101.5 mm |
+* Offline kinematics, IK, collision checking, RRT-Connect, pick/place
+  planning, gripper logic, camera projection/depth math and the Robot Lab API
+  use the six-axis V2 model and pass their offline tests.
+* The mock backend executes the full Robot Lab pipeline (`infer → create task
+  → plan → execute`) in-process; this verifies plumbing and planning, not
+  physics.
 
 A simulated success is not evidence of a real grasp.
 
@@ -77,8 +75,9 @@ A simulated success is not evidence of a real grasp.
 
 | Item | Why |
 |---|---|
-| PyBullet scene, IK, contacts and camera render | `pybullet` cannot import on this machine (DLL policy); the backend is implemented but unexecuted here |
-| Real Grounding DINO detection and latency | torch DLLs blocked; the M1 real-model tests remain gated by `RUN_REAL_MODEL=1` |
+| PyBullet scene, contacts, lift verification, camera render | `pybullet` is not installed in this workspace; the backend is implemented but unexecuted here |
+| 2 kg payload physical validation | no physical test; only a static gravity-torque estimate exists in the simulator; `payload_validated` is `false` |
+| Real Grounding DINO detection and latency | torch/transformers not installed; the M1 real-model tests remain gated by `RUN_REAL_MODEL=1` |
 | SAM 2 segmentation | optional and disabled; no weights, no run |
 | Physical actuator commands | out of scope by design; Robot Lab has no path to hardware |
 | Browser screenshot of the Robot Lab screen | Playwright is not installed in this workspace |

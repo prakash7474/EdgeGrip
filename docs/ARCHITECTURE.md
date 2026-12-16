@@ -228,3 +228,31 @@ outcomes.
 | `routing/bandit.py` | contextual bandit, hard constraints incl. deadline, weighted reward, biased offline replay and live A/B switch |
 | `firmware/` | untested ESP32/Arduino sketch |
 | `benchmarks/` | loopback router overhead benchmark |
+| `edgegrip.simulation/` | Simulation V2: six-axis arm URDF, physics, kinematics/IK, planning, grippers and tool changer, workcell, RGB-D sensors, safety, tasks and telemetry |
+| `edgegrip.robot_lab/` | Robot Lab engine/API/UI: perception adapters, calibration, tracking, target selection, grasp/motion planning, execution and verification using Simulation V2 (PyBullet backend) or a deterministic mock backend |
+
+## Simulation V2
+
+`src/edgegrip/simulation/` is the single simulation implementation. It
+contains the custom six-axis EdgeGrip Industrial Arm V2 URDF (separate
+visual and collision geometry, inertias, limits and effort/velocity
+limits), parallel-jaw and adaptive three-finger grippers with a tool
+changer, a workcell with obstacles and configurable objects, RGB-D camera
+models, joint/trajectory/gripper controllers, safety limits and emergency
+stop, damped least-squares IK, FK/Jacobian, collision checking, RRT-Connect
+and Cartesian planning, quintic trajectories, pick/place tasks and telemetry.
+
+Robot Lab (`src/edgegrip/robot_lab/`) is the perception-driven picking front
+end and dashboard API (`/api/robot-lab/*`). Its PyBullet backend wraps
+`SimulationEngine`; its mock backend allows offline pipeline tests. The
+dashboard screen `#/robot-lab` exposes six-axis joint control, tool
+attach/detach, gripper open/close, mode, stop/pause/resume/reset, task
+planning/execution and telemetry. The legacy `edgegrip_sim/` prototype,
+`panda_sim/` 7-DOF Panda model, standalone V2 folder/zip and the Panda API
+and screen were removed.
+
+The 2 kg payload figure is a design target; it is checked only by a static
+torque estimate against URDF effort limits (`payload_validated` is false)
+and has no physical payload test. PyBullet was not installed in this
+workspace, so physics behaviour is implemented but unverified here. See
+`docs/simulation/README.md` and `docs/robot_lab/TEST_RESULTS.md`.
