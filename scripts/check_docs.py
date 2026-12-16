@@ -23,6 +23,11 @@ END = "<!-- TEST_TABLE_END -->"
 
 TC_PATTERN = re.compile(r"^test_tc(\d+)([a-z]?)_(\d+)")
 ROBOT_LAB_PATTERN = re.compile(r"^test_tc_rl_(\d+)_")
+SIMULATION_PATTERN = re.compile(r"^test_tc_sim_(\d+)_")
+FILE_ROW_IDS = {
+    "tests/simulation/test_simulation_v2.py": "SIM-V2",
+    "tests/simulation/test_simulation_pybullet.py": "SIM-V2-PB",
+}
 SPECIAL_PREFIXES = (
     ("test_tc5a_", "TC5a"),
     ("test_tc3_integration", "TC3-integration"),
@@ -88,11 +93,16 @@ def collected_tests() -> list[tuple[str, str, str]]:
     return tests
 
 
-def test_id_for(function: str) -> str:
-    """Map a test function name to its README row ID."""
+def test_id_for(function: str, file_part: str = "") -> str:
+    """Map a test function name (and file) to its README row ID."""
     robot_lab = ROBOT_LAB_PATTERN.match(function)
     if robot_lab:
         return f"TC-RL-{int(robot_lab.group(1)):02d}"
+    simulation = SIMULATION_PATTERN.match(function)
+    if simulation:
+        return f"TC-SIM-{int(simulation.group(1)):02d}"
+    if file_part in FILE_ROW_IDS:
+        return FILE_ROW_IDS[file_part]
     for prefix, row_id in SPECIAL_PREFIXES:
         if function.startswith(prefix):
             return row_id
@@ -111,7 +121,7 @@ def main() -> int:
     seen_ids: set[str] = set()
     for file_part, function, nodeid in tests:
         try:
-            row_id = test_id_for(function)
+            row_id = test_id_for(function, file_part)
         except ValueError as exc:
             errors.append(str(exc))
             continue

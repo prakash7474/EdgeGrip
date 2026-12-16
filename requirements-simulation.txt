@@ -1,4 +1,4 @@
-# Panda 7-DOF simulation subsystem.
+# EdgeGrip Simulation V2 (PyBullet six-axis industrial arm).
 # Install in the EdgeGrip virtual environment (Python 3.10+).
 pybullet>=3.2.6
 numpy>=1.26

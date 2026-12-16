@@ -1,0 +1,93 @@
+<?xml version="1.0"?>
+<robot name="edgegrip_industrial_arm_v2">
+  <material name="industrial_blue"><color rgba="0.12 0.28 0.48 1"/></material>
+  <material name="dark_steel"><color rgba="0.16 0.18 0.20 1"/></material>
+  <material name="aluminium"><color rgba="0.68 0.71 0.74 1"/></material>
+  <material name="safety_orange"><color rgba="0.95 0.32 0.06 1"/></material>
+
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0.075"/><mass value="8.0"/><inertia ixx="0.035" ixy="0" ixz="0" iyy="0.035" iyz="0" izz="0.045"/></inertial>
+    <visual><origin xyz="0 0 0.075"/><geometry><cylinder radius="0.09" length="0.15"/></geometry><material name="dark_steel"/></visual>
+    <collision><origin xyz="0 0 0.075"/><geometry><cylinder radius="0.09" length="0.15"/></geometry></collision>
+    <visual><origin xyz="0 0 0.155"/><geometry><cylinder radius="0.075" length="0.025"/></geometry><material name="aluminium"/></visual>
+    <collision><origin xyz="0 0 0.155"/><geometry><cylinder radius="0.075" length="0.025"/></geometry></collision>
+  </link>
+
+  <link name="shoulder_link">
+    <inertial><origin xyz="0 0 0.045"/><mass value="3.2"/><inertia ixx="0.018" ixy="0" ixz="0" iyy="0.018" iyz="0" izz="0.012"/></inertial>
+    <visual><origin xyz="0 0 0.045"/><geometry><cylinder radius="0.072" length="0.09"/></geometry><material name="industrial_blue"/></visual>
+    <collision><origin xyz="0 0 0.045"/><geometry><cylinder radius="0.072" length="0.09"/></geometry></collision>
+    <visual><origin xyz="0.0 0 0.105"/><geometry><cylinder radius="0.055" length="0.035"/></geometry><material name="aluminium"/></visual>
+    <collision><origin xyz="0.0 0 0.105"/><geometry><cylinder radius="0.055" length="0.035"/></geometry></collision>
+  </link>
+
+  <link name="upper_arm_link">
+    <inertial><origin xyz="0.175 0 0"/><mass value="4.2"/><inertia ixx="0.012" ixy="0" ixz="0" iyy="0.045" iyz="0" izz="0.045"/></inertial>
+    <visual><origin xyz="0.175 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.052" length="0.35"/></geometry><material name="industrial_blue"/></visual>
+    <collision><origin xyz="0.175 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.048" length="0.35"/></geometry></collision>
+    <visual><origin xyz="0.08 0 0"/><geometry><box size="0.16 0.13 0.105"/></geometry><material name="industrial_blue"/></visual>
+    <collision><origin xyz="0.08 0 0"/><geometry><box size="0.16 0.12 0.10"/></geometry></collision>
+  </link>
+
+  <link name="forearm_link">
+    <inertial><origin xyz="0.15 0 0"/><mass value="3.0"/><inertia ixx="0.008" ixy="0" ixz="0" iyy="0.025" iyz="0" izz="0.025"/></inertial>
+    <visual><origin xyz="0.15 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.043" length="0.30"/></geometry><material name="industrial_blue"/></visual>
+    <collision><origin xyz="0.15 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.04" length="0.30"/></geometry></collision>
+    <visual><origin xyz="0.075 0 0"/><geometry><box size="0.12 0.10 0.09"/></geometry><material name="aluminium"/></visual>
+    <collision><origin xyz="0.075 0 0"/><geometry><box size="0.12 0.095 0.085"/></geometry></collision>
+  </link>
+
+  <link name="wrist_roll_link">
+    <inertial><origin xyz="0.035 0 0"/><mass value="1.0"/><inertia ixx="0.002" ixy="0" ixz="0" iyy="0.003" iyz="0" izz="0.003"/></inertial>
+    <visual><origin xyz="0.035 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.052" length="0.07"/></geometry><material name="dark_steel"/></visual>
+    <collision><origin xyz="0.035 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.05" length="0.07"/></geometry></collision>
+  </link>
+
+  <link name="wrist_pitch_link">
+    <inertial><origin xyz="0.03 0 0"/><mass value="0.75"/><inertia ixx="0.0015" ixy="0" ixz="0" iyy="0.002" iyz="0" izz="0.002"/></inertial>
+    <visual><origin xyz="0.03 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.044" length="0.06"/></geometry><material name="aluminium"/></visual>
+    <collision><origin xyz="0.03 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.042" length="0.06"/></geometry></collision>
+  </link>
+
+  <link name="wrist_yaw_link">
+    <inertial><origin xyz="0.025 0 0"/><mass value="0.65"/><inertia ixx="0.0008" ixy="0" ixz="0" iyy="0.0012" iyz="0" izz="0.0012"/></inertial>
+    <visual><origin xyz="0.025 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.04" length="0.05"/></geometry><material name="safety_orange"/></visual>
+    <collision><origin xyz="0.025 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.038" length="0.05"/></geometry></collision>
+  </link>
+
+  <link name="tool_flange">
+    <inertial><origin xyz="0.025 0 0"/><mass value="0.35"/><inertia ixx="0.0004" ixy="0" ixz="0" iyy="0.0005" iyz="0" izz="0.0005"/></inertial>
+    <visual><origin xyz="0.025 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.045" length="0.05"/></geometry><material name="dark_steel"/></visual>
+    <collision><origin xyz="0.025 0 0" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.044" length="0.05"/></geometry></collision>
+    <visual><origin xyz="0.052 0 0"/><geometry><box size="0.018 0.09 0.09"/></geometry><material name="aluminium"/></visual>
+    <collision><origin xyz="0.052 0 0"/><geometry><box size="0.018 0.09 0.09"/></geometry></collision>
+  </link>
+
+  <joint name="J1_base" type="revolute">
+    <parent link="base_link"/><child link="shoulder_link"/><origin xyz="0 0 0.175"/><axis xyz="0 0 1"/>
+    <limit lower="-2.96706" upper="2.96706" effort="180" velocity="2.0"/><dynamics damping="0.15" friction="0.05"/>
+  </joint>
+  <joint name="J2_shoulder" type="revolute">
+    <parent link="shoulder_link"/><child link="upper_arm_link"/><origin xyz="0 0 0.12"/><axis xyz="0 1 0"/>
+    <limit lower="-1.5708" upper="2.0944" effort="180" velocity="2.0"/><dynamics damping="0.15" friction="0.05"/>
+  </joint>
+  <joint name="J3_elbow" type="revolute">
+    <parent link="upper_arm_link"/><child link="forearm_link"/><origin xyz="0.35 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-2.61799" upper="2.61799" effort="120" velocity="2.5"/><dynamics damping="0.12" friction="0.04"/>
+  </joint>
+  <joint name="J4_wrist_roll" type="revolute">
+    <parent link="forearm_link"/><child link="wrist_roll_link"/><origin xyz="0.30 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="-3.14159" upper="3.14159" effort="55" velocity="3.0"/><dynamics damping="0.08" friction="0.02"/>
+  </joint>
+  <joint name="J5_wrist_pitch" type="revolute">
+    <parent link="wrist_roll_link"/><child link="wrist_pitch_link"/><origin xyz="0.06 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-2.0944" upper="2.0944" effort="45" velocity="3.0"/><dynamics damping="0.08" friction="0.02"/>
+  </joint>
+  <joint name="J6_wrist_yaw" type="revolute">
+    <parent link="wrist_pitch_link"/><child link="wrist_yaw_link"/><origin xyz="0.05 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="-3.14159" upper="3.14159" effort="35" velocity="3.5"/><dynamics damping="0.06" friction="0.015"/>
+  </joint>
+  <joint name="tool_flange_fixed" type="fixed">
+    <parent link="wrist_yaw_link"/><child link="tool_flange"/><origin xyz="0.05 0 0"/>
+  </joint>
+</robot>

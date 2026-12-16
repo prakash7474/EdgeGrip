@@ -12,7 +12,8 @@ requires-python = ">=3.10"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"edgegrip.robot_lab" = ["assets/*.urdf", "assets/tools/*.urdf"]
+"edgegrip.robot_lab" = ["assets/tools/*.urdf"]
+"edgegrip.simulation" = ["assets/urdf/*.urdf", "assets/config/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
