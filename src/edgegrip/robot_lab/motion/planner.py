@@ -83,7 +83,7 @@ class MotionPlanner:
         }
         ik_results = {}
         for phase, (x, y, z) in targets.items():
-            ik_results[phase] = self.kinematics.inverse(x, y, z)
+            ik_results[phase] = self.kinematics.inverse(x, y, z, yaw=candidate.yaw_rad)
         plan.ik_ms = (time.perf_counter() - started) * 1000.0
 
         unreachable = [

@@ -52,35 +52,48 @@ class WorkspaceBounds:
 
 @dataclass(frozen=True)
 class ArmConfig:
-    """Configurable 4-DOF arm approximation (metres / radians)."""
+    """EdgeGrip Simulation V2 six-axis arm (metres / radians).
+
+    Values match ``edgegrip.simulation.assets/urdf/edgegrip_arm_v2.urdf``:
+    180 mm base, 350 mm upper arm, 300 mm forearm and 160 mm wrist assembly.
+    """
 
     base_x: float = -0.30
     base_y: float = -0.05
     base_z: float = 0.75
-    # Base plate (0.05 m) plus column (0.30 m); the URDF matches this value.
-    shoulder_height: float = 0.35
-    upper_arm_m: float = 0.30
-    forearm_m: float = 0.29
-    wrist_to_tool_m: float = 0.11
+    # J1 (0.175 m) plus J2 (0.120 m) from the base frame.
+    shoulder_height: float = 0.295
+    upper_arm_m: float = 0.35
+    forearm_m: float = 0.30
+    wrist_to_tool_m: float = 0.16
     tool_length_m: float = 0.085
     finger_length_m: float = 0.050
-    # (lower, upper) per joint: base yaw, shoulder pitch, elbow pitch, wrist pitch.
+    # (lower, upper) per joint: J1 base, J2 shoulder, J3 elbow, J4 roll, J5 pitch, J6 yaw.
     joint_limits: tuple[tuple[float, float], ...] = (
-        (-3.1416, 3.1416),
-        (-2.70, 0.90),
-        (-0.20, 2.70),
-        (-3.10, 3.10),
+        (-2.96706, 2.96706),
+        (-1.5708, 2.0944),
+        (-2.61799, 2.61799),
+        (-3.14159, 3.14159),
+        (-2.0944, 2.0944),
+        (-3.14159, 3.14159),
     )
-    joint_velocity_limits: tuple[float, ...] = (1.2, 1.0, 1.2, 1.6)
-    home_joints: tuple[float, ...] = (0.0, -0.55, 1.50, -2.52)
+    joint_velocity_limits: tuple[float, ...] = (2.0, 2.0, 2.5, 3.0, 3.0, 3.5)
+    home_joints: tuple[float, ...] = (0.0, -1.39, 2.17, 0.0, 0.79, 0.0)
 
     @property
     def max_reach_m(self) -> float:
-        return self.upper_arm_m + self.forearm_m
+        return self.upper_arm_m + self.forearm_m + self.wrist_to_tool_m
 
     @property
     def joint_names(self) -> tuple[str, ...]:
-        return ("base_yaw", "shoulder_pitch", "elbow_pitch", "wrist_pitch")
+        return (
+            "J1_base",
+            "J2_shoulder",
+            "J3_elbow",
+            "J4_wrist_roll",
+            "J5_wrist_pitch",
+            "J6_wrist_yaw",
+        )
 
 
 @dataclass(frozen=True)
@@ -185,6 +198,8 @@ class LabConfig:
     stale_task_s: float = 120.0
     frame_cache_ms: int = 400
     gui: bool = False
+    default_tool: str = "parallel"
+    supported_tools: tuple[str, ...] = ("parallel", "three_finger")
     mock_seed: int = 7
     mock_perception_jitter_px: float = 3.0
     allow_motion_in_tests_only: bool = False

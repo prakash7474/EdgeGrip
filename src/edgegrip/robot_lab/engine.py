@@ -246,17 +246,22 @@ class RobotLabEngine:
             },
             "safety": self.safety.status(),
             "arm": {
+                "model": "EdgeGrip Industrial Arm V2",
+                "dof": 6,
                 "joint_names": list(self.config.arm.joint_names),
                 "joint_positions": [round(value, 5) for value in joints],
                 "joint_positions_deg": [
                     round(value * 57.29577951308232, 2) for value in joints
                 ],
+                "joint_states": self._joint_states(),
                 "joint_limits": [list(limit) for limit in self.config.arm.joint_limits],
                 "joint_limits_deg": [
                     [round(low * 57.29577951308232, 1), round(high * 57.29577951308232, 1)]
                     for low, high in self.config.arm.joint_limits
                 ],
                 "joint_velocity_limits": list(self.config.arm.joint_velocity_limits),
+                "end_effector": self._end_effector_pose(joints),
+                "payload_target_kg": 2.0,
                 "hand": {
                     "finger_count": self.config.hand.finger_count,
                     "min_opening_m": self.config.hand.min_opening_m,
@@ -265,6 +270,14 @@ class RobotLabEngine:
                 },
                 "tool_tip": tip,
                 "home_joints": list(self.config.arm.home_joints),
+            },
+            "tool": self._tool_status(),
+            "telemetry": {
+                "events": list(self.safety.events[-10:]),
+                "metrics": self.metrics.summary(),
+                "joint_effort": [
+                    state.get("applied_torque", 0.0) for state in self._joint_states()
+                ],
             },
             "workspace": self.config.workspace.to_dict(),
             "camera": {
@@ -590,6 +603,156 @@ class RobotLabEngine:
             self._frame_cache = (now, payload, image.width, image.height)
             self.last_frame_at = utc_now()
             return payload
+
+    # ------------------------------------------------------- hardware-facing
+    def _joint_states(self) -> list[dict]:
+        getter = getattr(self.backend, "joint_states", None)
+        if callable(getter):
+            try:
+                return list(getter())
+            except Exception:
+                pass
+        joints = tuple(self.backend.get_joint_positions())
+        return [
+            {
+                "name": name,
+                "index": index,
+                "position": round(float(value), 5),
+                "position_deg": round(float(value) * 57.29577951308232, 2),
+                "velocity": 0.0,
+                "applied_torque": 0.0,
+            }
+            for index, (name, value) in enumerate(
+                zip(self.config.arm.joint_names, joints)
+            )
+        ]
+
+    def _end_effector_pose(self, joints) -> dict:
+        getter = getattr(self.backend, "end_effector_pose", None)
+        if callable(getter):
+            try:
+                return dict(getter())
+            except Exception:
+                pass
+        try:
+            return self.arm_kinematics.end_effector_pose(tuple(joints))
+        except Exception:
+            return {}
+
+    def _tool_status(self) -> dict:
+        getter = getattr(self.backend, "tool_status", None)
+        if callable(getter):
+            try:
+                return dict(getter())
+            except Exception:
+                pass
+        return {
+            "attached": False,
+            "tool_name": None,
+            "available_tools": list(self.config.supported_tools),
+            "attachment_valid": False,
+            "gripper": None,
+        }
+
+    def set_joints(self, joints) -> dict:
+        """Direct six-joint control in simulation (operator jog)."""
+
+        with self._lock:
+            if self.safety.estop:
+                raise SafetyViolation(
+                    f"emergency stop is latched: {self.safety.estop_reason}"
+                )
+            values = tuple(float(v) for v in joints)
+            allowed, problems = self.arm_kinematics.within_limits(values)
+            if not allowed:
+                raise ValueError("; ".join(problems))
+            self._ensure_backend_connected()
+            self.backend.command_joints(values)
+            if getattr(self.backend, "physics", False):
+                self.backend.step(self.config.motion_samples_per_phase)
+            return {
+                "ok": True,
+                "arm": {
+                    "joint_names": list(self.config.arm.joint_names),
+                    "joint_positions": [round(v, 5) for v in values],
+                },
+                "tool": self._tool_status(),
+                "safety": self.safety.status(),
+            }
+
+    def select_tool(self, tool_name: str) -> dict:
+        """Attach one of the interchangeable grippers through the tool changer."""
+
+        if tool_name not in self.config.supported_tools:
+            raise ValueError(
+                f"unknown tool {tool_name!r}; choose one of {list(self.config.supported_tools)}"
+            )
+        with self._lock:
+            if self.safety.estop:
+                raise SafetyViolation(
+                    f"emergency stop is latched: {self.safety.estop_reason}"
+                )
+            self._ensure_backend_connected()
+            setter = getattr(self.backend, "set_tool", None)
+            if callable(setter):
+                tool = setter(tool_name)
+            else:
+                raise BackendUnavailable("the simulation backend does not support tool changing")
+            return {"ok": True, "tool": tool, "safety": self.safety.status()}
+
+    def detach_tool(self) -> dict:
+        with self._lock:
+            self._ensure_backend_connected()
+            detach = getattr(self.backend, "detach_tool", None)
+            if callable(detach):
+                tool = detach()
+            else:
+                raise BackendUnavailable("the simulation backend does not support tool changing")
+            return {"ok": True, "tool": tool, "safety": self.safety.status()}
+
+    def gripper_command(
+        self, *, action: str | None = None, opening_m: float | None = None
+    ) -> dict:
+        with self._lock:
+            if self.safety.estop:
+                raise SafetyViolation(
+                    f"emergency stop is latched: {self.safety.estop_reason}"
+                )
+            tool = self._tool_status()
+            if not tool.get("attached"):
+                raise ValueError("attach a gripper before commanding it")
+            if opening_m is not None:
+                opening = float(opening_m)
+            elif action == "close":
+                opening = self.config.hand.min_opening_m
+            elif action in {"open", None}:
+                opening = self.config.hand.open_position_m
+            else:
+                raise ValueError("gripper action must be open or close")
+            if not self.config.hand.min_opening_m <= opening <= self.config.hand.max_opening_m:
+                raise ValueError(
+                    f"opening {opening:.4f} m outside "
+                    f"[{self.config.hand.min_opening_m:.4f}, {self.config.hand.max_opening_m:.4f}] m"
+                )
+            self._ensure_backend_connected()
+            self.backend.command_fingers(opening)
+            self._frame_cache = None
+            return {
+                "ok": True,
+                "opening_m": opening,
+                "tool": self._tool_status(),
+                "finger_contacts": int(self.backend.finger_contacts()),
+            }
+
+    def telemetry(self) -> dict:
+        return {
+            "simulation_only": True,
+            "events": list(self.safety.events[-20:]),
+            "metrics": self.metrics.summary(),
+            "warnings": list(self._warnings),
+            "safety": self.safety.status(),
+            "tool": self._tool_status(),
+        }
 
     # -------------------------------------------------------------- controls
     def stop(self) -> dict:

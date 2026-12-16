@@ -52,6 +52,9 @@ class MockBackend:
     contacts: int = 0
     connected: bool = False
     fail_grasp: bool = False
+    tool_name: str = "parallel"
+    tool_attached: bool = True
+    opening_m: float = 0.085
     command_log: list[dict] = field(default_factory=list)
     name: str = BackendKind.MOCK.value
     physics: bool = False
@@ -61,6 +64,7 @@ class MockBackend:
         self.kinematics = ArmKinematics(self.config.arm)
         self.calibration = pinhole_homography(self.config.camera)
         self.joints = tuple(self.config.arm.home_joints)
+        self.tool_name = self.config.default_tool
         if not self.objects:
             self.objects = [self._make_object(placement) for placement in self.placements]
 
@@ -88,6 +92,9 @@ class MockBackend:
     def reset(self) -> None:
         self.objects = [self._make_object(placement) for placement in self.placements]
         self.joints = tuple(self.config.arm.home_joints)
+        self.tool_name = self.config.default_tool
+        self.tool_attached = True
+        self.opening_m = self.config.hand.max_opening_m
         self.finger_opening = self.config.hand.open_position_m
         self.contacts = 0
         self.connected = True
@@ -98,13 +105,19 @@ class MockBackend:
         return tuple(self.joints)
 
     def command_joints(self, joints: tuple[float, ...]) -> None:
-        if len(joints) != 4:
-            raise ValueError("the 4-DOF arm expects four joint values")
+        if len(joints) != 6:
+            raise ValueError("the six-axis arm expects six joint values")
+        allowed, problems = self.kinematics.within_limits(tuple(float(v) for v in joints))
+        if not allowed:
+            raise ValueError("; ".join(problems))
         self.joints = tuple(float(value) for value in joints)
         self.command_log.append({"action": "joints", "joints": list(self.joints)})
 
     def command_fingers(self, opening_m: float) -> None:
+        if not self.tool_attached:
+            raise RuntimeError("attach a gripper before commanding it")
         self.finger_opening = float(opening_m)
+        self.opening_m = float(opening_m)
         self.command_log.append({"action": "fingers", "opening_m": self.finger_opening})
         if self.finger_opening > self.config.hand.max_opening_m * 0.6:
             if self.contacts:
@@ -112,7 +125,62 @@ class MockBackend:
             return
         self._attempt_grasp()
 
+    def set_tool(self, tool_name: str) -> dict:
+        if tool_name not in self.config.supported_tools:
+            raise ValueError(f"unknown tool {tool_name!r}")
+        if self.tool_attached and self.contacts:
+            self._detach()
+        self.tool_name = tool_name
+        self.tool_attached = True
+        self.opening_m = self.config.hand.max_opening_m
+        self.command_log.append({"action": "attach_tool", "tool": tool_name})
+        return self.tool_status()
+
+    def detach_tool(self) -> dict:
+        if self.tool_attached and self.contacts:
+            self._detach()
+        self.tool_attached = False
+        self.command_log.append({"action": "detach_tool", "tool": self.tool_name})
+        return self.tool_status()
+
+    def tool_status(self) -> dict:
+        return {
+            "attached": self.tool_attached,
+            "tool_name": self.tool_name if self.tool_attached else None,
+            "available_tools": list(self.config.supported_tools),
+            "attachment_valid": self.tool_attached,
+            "gripper": {
+                "tool_name": self.tool_name,
+                "attached": self.tool_attached,
+                "opening_m": self.opening_m,
+                "max_opening_m": self.config.hand.max_opening_m,
+                "min_opening_m": self.config.hand.min_opening_m,
+                "finger_count": self.config.hand.finger_count if self.tool_name == "three_finger" else 2,
+                "finger_contacts": self.contacts,
+                "grasp_valid": self.contacts > 0,
+            },
+        }
+
+    def end_effector_pose(self) -> dict:
+        return self.kinematics.end_effector_pose(self.joints)
+
+    def joint_states(self) -> list[dict]:
+        return [
+            {
+                "name": name,
+                "index": index,
+                "position": round(float(value), 5),
+                "position_deg": round(math.degrees(float(value)), 2),
+                "velocity": 0.0,
+                "applied_torque": 0.0,
+            }
+            for index, (name, value) in enumerate(zip(self.config.arm.joint_names, self.joints))
+        ]
+
     def _attempt_grasp(self) -> None:
+        if not self.tool_attached:
+            self.contacts = 0
+            return
         tip = self.kinematics.tip_position(self.joints)
         target = min(self.objects, key=lambda item: self._axis_distance(item, tip))
         distance = self._axis_distance(target, tip)

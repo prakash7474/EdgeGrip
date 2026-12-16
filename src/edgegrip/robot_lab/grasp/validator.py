@@ -56,18 +56,15 @@ class GraspValidator:
             if not cfg.workspace.contains(x, y, z):
                 reasons.append(f"outside_workspace: {name} pose is outside the workspace")
 
-        # A 4-DOF arm cannot yaw the hand independently: the base aims at the
-        # target and the hand inherits that yaw. The requested tool-axis yaw is
-        # therefore a preference, not an achievable independent rotation, and a
-        # three-finger hand tolerates the residual offset.
+        # The six-axis arm sets the hand yaw through J6 and the wrist joints.
         grasp_ik = self.kinematics.inverse(
-            candidate.grasp_x, candidate.grasp_y, candidate.grasp_z,
+            candidate.grasp_x, candidate.grasp_y, candidate.grasp_z, yaw=candidate.yaw_rad,
         )
         approach_ik = self.kinematics.inverse(
-            candidate.grasp_x, candidate.grasp_y, candidate.approach_z,
+            candidate.grasp_x, candidate.grasp_y, candidate.approach_z, yaw=candidate.yaw_rad,
         )
         lift_ik = self.kinematics.inverse(
-            candidate.grasp_x, candidate.grasp_y, candidate.lift_z,
+            candidate.grasp_x, candidate.grasp_y, candidate.lift_z, yaw=candidate.yaw_rad,
         )
         if not grasp_ik.ok:
             reasons.append(f"unreachable_grasp: {grasp_ik.reason}")
