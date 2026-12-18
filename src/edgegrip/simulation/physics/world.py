@@ -191,8 +191,6 @@ class PhysicsWorld:
             "forces": [float(v) for v in forces],
             "physicsClientId": self.client_id,
         }
-        if velocities is not None:
-            kwargs["maxVelocities"] = [float(v) for v in velocities]
         p.setJointMotorControlArray(body_id, list(joint_indices), p.POSITION_CONTROL, **kwargs)
 
     def link_state(self, body_id: int, link_index: int) -> tuple[tuple[float, ...], tuple[float, ...]]:

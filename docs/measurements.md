@@ -139,16 +139,22 @@ Notes: Mock providers created for scripted failures (can be made slow/fail on co
 
 
 
+
+
+
+
 <!-- TC3_8_FAILOVER:START -->
 ### TC3.8 worst-case failover time
 
 | Metric | Value |
 |---|---|
-| Worst-case failover time (ms) | 4.726 |
+| Worst-case failover time (ms) | 3.752 |
 | Attempts | 2 |
 | Routed to | mock_b |
 
 <!-- TC3_8_FAILOVER:END -->
+
+
 
 
 
@@ -187,17 +193,17 @@ Bound per run = connect_timeout (1.0s) + read_timeout (2.0s)
 
 | Run | Total ms | Bound ms | A call ms | B call ms (failover) | Connect ms | Breaker check ms | Health ms (off path) |
 |---|---|---|---|---|---|---|---|
-| 1 | 2021.5 | 3305.4 | 2016.0 | 5.4 | 1.46 | 0.0078 | 3.6 |
-| 2 | 2017.1 | 3309.3 | 2007.7 | 9.3 | 1.07 | 0.0057 | 4.8 |
-| 3 | 2027.2 | 3318.5 | 2008.6 | 18.5 | 0.69 | 0.0024 | 16.0 |
-| 4 | 2031.5 | 3319.6 | 2011.9 | 19.6 | 1.27 | 0.0038 | 3.6 |
-| 5 | 2018.4 | 3305.2 | 2013.1 | 5.2 | 0.78 | 0.0037 | 2.9 |
+| 1 | 2011.7 | 3307.0 | 2004.6 | 7.0 | 0.44 | 0.0062 | 3.9 |
+| 2 | 2010.1 | 3305.2 | 2004.8 | 5.2 | 1.20 | 0.0071 | 2.7 |
+| 3 | 2007.8 | 3304.7 | 2003.1 | 4.7 | 0.44 | 0.0060 | 5.0 |
+| 4 | 2011.4 | 3306.6 | 2004.7 | 6.6 | 0.30 | 0.0038 | 3.5 |
+| 5 | 2011.6 | 3307.6 | 2004.0 | 7.6 | 0.44 | 0.0038 | 3.5 |
 
 | Metric | Value |
 |---|---|
-| min total | 2017.1 ms |
-| median total | 2021.5 ms |
-| max total | 2031.5 ms |
+| min total | 2007.8 ms |
+| median total | 2011.4 ms |
+| max total | 2011.7 ms |
 | retries observed | 0 (one call per provider) |
 | sleeps on the request path | 0 |
 | health checks | background thread, not on the request path |
@@ -240,9 +246,9 @@ expired deadlines were configured by the test.
 | first 20 after A starts hanging (breaker closed) | 20 | 100% | A gets ~750 ms (1.5 s / 2 providers), B gets the rest |
 | first 20 after the breaker opened | 20 | 100% | A skipped, B answers immediately |
 
-Group 1 measured attempt budgets: [749.974, 749.977, 749.981, 749.982, 749.983, 749.984, 749.986, 749.987, 749.988, 749.989, 895.088, 897.384, 898.564, 908.337, 910.176, 910.811, 920.745, 924.914, 925.506, 925.973, 927.537, 927.763, 927.822, 927.846, 928.872, 929.155, 929.332, 929.983, 930.397, 930.681] ms
-Group 1 elapsed: min 574 / median 580 / max 610 ms
-Group 2 elapsed: min 4 / median 4 / max 9 ms
+Group 1 measured attempt budgets: [749.973, 749.977, 749.979, 749.981, 749.982, 749.983, 749.984, 749.985, 749.986, 749.987, 749.989, 749.99, 932.001, 932.914, 933.298, 933.37, 933.461, 933.474, 933.552, 933.585, 933.59, 933.767, 933.835, 933.897, 933.965, 933.978, 934.122, 934.226, 934.325, 934.352, 934.906, 935.042] ms
+Group 1 elapsed: min 570 / median 573 / max 575 ms
+Group 2 elapsed: min 4 / median 4 / max 6 ms
 <!-- TC4_9_DEADLINE_TIMEOUT:END -->
 
 <!-- TC4_8_FULL_WORKER:START -->
@@ -273,7 +279,7 @@ Observed discards:
 | mismatch | 0 |
 
 Injected provider counters (from mock /control/stats):
-- HTTP 500 responses: 141
+- HTTP 500 responses: 140
 - delayed responses: 145
 
 Organic observations:
