@@ -240,6 +240,7 @@ classified `pybullet` and skip when the package cannot import.
 | TC-SIM-13 | tests/simulation/test_tc_sim_pybullet.py | Skipped — pybullet cannot import; tool changer, reset and object spawn test |
 | SIM-V2 | tests/simulation/test_simulation_v2.py | Passed (22 tests) — six-axis model, FK/IK, trajectory, safety, gripper, camera, API and UI pipeline |
 | SIM-V2-PB | tests/simulation/test_simulation_pybullet.py | Skipped — pybullet cannot import; physics scene, contact and pick-and-place tests |
+| CORE | tests/core/test_core_contracts.py | Passed — M1 core config, logging, exceptions, events, interfaces and import boundaries |
 | TC10.1 | tests/phase10/test_tc10_ssh.py | Passed — fingerprint confirmation required; changed key refused |
 | TC10.2 | tests/phase10/test_tc10_ssh.py | Passed — unknown steps and unsafe parameters rejected |
 | TC10.3 | tests/phase10/test_tc10_machines.py | Passed — inventory validation, persistence, duplicate/local guards |

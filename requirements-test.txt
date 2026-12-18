@@ -1,0 +1,11 @@
+# Test and CI dependencies for EdgeGrip.
+# Install with: pip install -r requirements-test.txt
+# Runtime dependencies stay in requirements.txt; test-only packages live here.
+-r requirements.txt
+
+# Starlette's TestClient imports httpx2 (Starlette 1.x). Earlier Starlette
+# releases used httpx, so the test stack is constrained to the reviewed,
+# verified versions to keep unreviewed upgrades from breaking CI.
+fastapi>=0.162,<0.163
+starlette>=1.10,<1.11
+httpx2>=2.18,<3
