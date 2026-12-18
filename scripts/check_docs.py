@@ -29,6 +29,7 @@ FILE_ROW_IDS = {
     "tests/simulation/test_simulation_pybullet.py": "SIM-V2-PB",
 }
 SPECIAL_PREFIXES = (
+    ("test_application_", "APP"),
     ("test_core_", "CORE"),
     ("test_tc5a_", "TC5a"),
     ("test_tc3_integration", "TC3-integration"),

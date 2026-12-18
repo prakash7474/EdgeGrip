@@ -455,3 +455,42 @@ def test_robot_lab_pick_pipeline_with_six_axis_arm():
     task = engine.execute_task(task.task_id)
     assert task.state.value == "COMPLETED", task.reasons
     assert task.result["execution"]["lift_verified"] is True
+
+
+# 18. Robot Lab uses the single Simulation V2 arm/camera configuration
+def test_robot_lab_config_matches_simulation_v2():
+    from edgegrip.robot_lab.config import (
+        ArmConfig,
+        CameraConfig as LabCameraConfig,
+        LabConfig,
+    )
+    from edgegrip.simulation.config import (
+        CameraConfig as SimulationCameraConfig,
+        SimulationConfig,
+        load_robot_spec,
+    )
+
+    spec = load_robot_spec()
+    sim = SimulationConfig()
+    arm = ArmConfig()
+    dims = spec.dimensions_m
+
+    assert arm.joint_names == spec.joint_names
+    assert arm.joint_limits == spec.joint_limits_rad
+    assert arm.shoulder_height == dims["shoulder_height_from_ground"]
+    assert arm.upper_arm_m == dims["upper_arm_length"]
+    assert arm.forearm_m == dims["forearm_length"]
+    assert arm.wrist_to_tool_m == dims["wrist_assembly_length"]
+    assert (arm.base_x, arm.base_y, arm.base_z) == sim.base_position
+
+    lab_camera = LabCameraConfig()
+    sim_camera = SimulationCameraConfig()
+    for field_name in (
+        "width", "height", "fov_deg", "eye", "target", "up",
+        "table_plane_z", "settle_steps",
+    ):
+        assert getattr(lab_camera, field_name) == getattr(sim_camera, field_name)
+
+    lab = LabConfig()
+    assert lab.table_top_z == sim.table_top_z
+    assert lab.table_half_extents == sim.table_half_extents

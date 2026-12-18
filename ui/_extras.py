@@ -1,8 +1,8 @@
-import os
 import json
 import sqlite3
 from datetime import datetime, timezone
 
+from edgegrip.core.config import env_text
 from ui.console import DemoConsole, LiveConsole, DEMO_SOURCE, utc_now
 
 
@@ -266,7 +266,7 @@ def _live_export_report(self, fmt, label=None):
 
 
 def _demo_settings(self):
-    token_set = bool(os.getenv("API_TOKEN", "").strip())
+    token_set = bool(env_text("API_TOKEN", ""))
     return {"retention_days": 30, "thumbnail_retention_days": 7, "audit_rate": 0.1,
             "tree_mode": "shadow", "reward_weights": {"latency_ms": 1.0, "cost_weight": 0.5, "success": 1.0},
             "read_only": False, "token_status": "set" if token_set else "not set",
@@ -274,7 +274,7 @@ def _demo_settings(self):
 
 
 def _live_settings(self):
-    token_set = bool(os.getenv("API_TOKEN", "").strip())
+    token_set = bool(env_text("API_TOKEN", ""))
     return {"retention_days": 30, "thumbnail_retention_days": 7, "audit_rate": 0.1,
             "tree_mode": "off", "reward_weights": {"latency_ms": 1.0, "cost_weight": 0.5, "success": 1.0},
             "read_only": False, "token_status": "set" if token_set else "not set",

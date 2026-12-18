@@ -44,11 +44,34 @@ def test_tc10_14_docker_sshd_fake_vm(tmp_path):
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_text(
         "FROM alpine:3.20\n"
-        "RUN apk add --no-cache openssh && adduser -D edgegrip && "
-        "mkdir -p /home/edgegrip/.ssh && chmod 700 /home/edgegrip/.ssh\n"
+        "RUN apk add --no-cache openssh \\\n"
+        "    && adduser -D -s /bin/ash edgegrip \\\n"
+        # BusyBox adduser -D writes a locked '!' password in /etc/shadow.
+        # Alpine OpenSSH has no PAM, so it refuses public-key login for a
+        # locked account. Set an unusable '*' hash to unlock the account
+        # without allowing password authentication, and keep the key-only login.
+        "    && echo 'edgegrip:*' | chpasswd -e \\\n"
+        "    && mkdir -p /home/edgegrip/.ssh /run/sshd \\\n"
+        "    && chown edgegrip:edgegrip /home/edgegrip \\\n"
+        "    && chmod 700 /home/edgegrip /home/edgegrip/.ssh\n"
         "COPY authorized_keys /home/edgegrip/.ssh/authorized_keys\n"
-        "RUN chown -R edgegrip /home/edgegrip/.ssh && chmod 600 /home/edgegrip/.ssh/authorized_keys\n"
-        "RUN ssh-keygen -A\n"
+        "RUN chown -R edgegrip:edgegrip /home/edgegrip \\\n"
+        "    && chmod 600 /home/edgegrip/.ssh/authorized_keys \\\n"
+        "    && ssh-keygen -A \\\n"
+        "    && printf '%s\\n' \\\n"
+        "        'Port 22' \\\n"
+        "        'HostKey /etc/ssh/ssh_host_ed25519_key' \\\n"
+        "        'HostKey /etc/ssh/ssh_host_ecdsa_key' \\\n"
+        "        'HostKey /etc/ssh/ssh_host_rsa_key' \\\n"
+        "        'PubkeyAuthentication yes' \\\n"
+        "        'AuthorizedKeysFile .ssh/authorized_keys' \\\n"
+        "        'PasswordAuthentication no' \\\n"
+        "        'KbdInteractiveAuthentication no' \\\n"
+        "        'PermitRootLogin no' \\\n"
+        "        'StrictModes yes' \\\n"
+        "        'UsePAM no' \\\n"
+        "        'PidFile /run/sshd.pid' \\\n"
+        "        > /etc/ssh/sshd_config\n"
         "EXPOSE 22\n"
         "CMD [\"/usr/sbin/sshd\", \"-D\", \"-e\"]\n",
         encoding="utf-8",
@@ -84,7 +107,7 @@ def test_tc10_14_docker_sshd_fake_vm(tmp_path):
         fingerprint = keys[0].fingerprint
         transport.confirm(machine, fingerprint, trust=True)
         result = transport.run(machine, "printf 'edgegrip-ok'", timeout_s=10)
-        assert result.returncode == 0
+        assert result.returncode == 0, result.stderr
         assert "edgegrip-ok" in result.stdout
     finally:
         _run(["docker", "rm", "-f", container])

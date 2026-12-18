@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from .types import AutonomyMode, BackendKind, PerceptionSource
@@ -25,6 +26,28 @@ SUPPORTED_TOOL_PROMPTS: tuple[str, ...] = (
 
 class LabConfigurationError(RuntimeError):
     """Raised when a Robot Lab environment setting is invalid."""
+
+
+@lru_cache(maxsize=1)
+def _v2_robot_spec():
+    """Load the single Simulation V2 arm specification."""
+
+    from edgegrip.simulation.config import load_robot_spec
+
+    return load_robot_spec()
+
+
+@lru_cache(maxsize=1)
+def _v2_simulation_config():
+    """Load the single Simulation V2 workcell configuration."""
+
+    from edgegrip.simulation.config import SimulationConfig
+
+    return SimulationConfig()
+
+
+def _v2_dimension(name: str) -> float:
+    return float(_v2_robot_spec().dimensions_m[name])
 
 
 @dataclass(frozen=True)
@@ -54,28 +77,29 @@ class WorkspaceBounds:
 class ArmConfig:
     """EdgeGrip Simulation V2 six-axis arm (metres / radians).
 
-    Values match ``edgegrip.simulation.assets/urdf/edgegrip_arm_v2.urdf``:
+    Shared geometry and joint limits come from the Simulation V2
+    ``robot.json``/``RobotSpec`` so Robot Lab and the physics model cannot
+    drift apart. Values match ``edgegrip.simulation.assets/urdf/edgegrip_arm_v2.urdf``:
     180 mm base, 350 mm upper arm, 300 mm forearm and 160 mm wrist assembly.
     """
 
-    base_x: float = -0.30
-    base_y: float = -0.05
-    base_z: float = 0.75
-    # J1 (0.175 m) plus J2 (0.120 m) from the base frame.
-    shoulder_height: float = 0.295
-    upper_arm_m: float = 0.35
-    forearm_m: float = 0.30
-    wrist_to_tool_m: float = 0.16
+    base_x: float = field(default_factory=lambda: _v2_simulation_config().base_position[0])
+    base_y: float = field(default_factory=lambda: _v2_simulation_config().base_position[1])
+    base_z: float = field(default_factory=lambda: _v2_simulation_config().base_position[2])
+    # Joint origins in the V2 URDF: J1 (0.175 m) plus J2 (0.120 m).
+    shoulder_height: float = field(
+        default_factory=lambda: _v2_dimension("shoulder_height_from_ground")
+    )
+    upper_arm_m: float = field(default_factory=lambda: _v2_dimension("upper_arm_length"))
+    forearm_m: float = field(default_factory=lambda: _v2_dimension("forearm_length"))
+    wrist_to_tool_m: float = field(
+        default_factory=lambda: _v2_dimension("wrist_assembly_length")
+    )
     tool_length_m: float = 0.085
     finger_length_m: float = 0.050
     # (lower, upper) per joint: J1 base, J2 shoulder, J3 elbow, J4 roll, J5 pitch, J6 yaw.
-    joint_limits: tuple[tuple[float, float], ...] = (
-        (-2.96706, 2.96706),
-        (-1.5708, 2.0944),
-        (-2.61799, 2.61799),
-        (-3.14159, 3.14159),
-        (-2.0944, 2.0944),
-        (-3.14159, 3.14159),
+    joint_limits: tuple[tuple[float, float], ...] = field(
+        default_factory=lambda: _v2_robot_spec().joint_limits_rad
     )
     joint_velocity_limits: tuple[float, ...] = (2.0, 2.0, 2.5, 3.0, 3.0, 3.5)
     home_joints: tuple[float, ...] = (0.0, -1.39, 2.17, 0.0, 0.79, 0.0)
@@ -86,14 +110,7 @@ class ArmConfig:
 
     @property
     def joint_names(self) -> tuple[str, ...]:
-        return (
-            "J1_base",
-            "J2_shoulder",
-            "J3_elbow",
-            "J4_wrist_roll",
-            "J5_wrist_pitch",
-            "J6_wrist_yaw",
-        )
+        return _v2_robot_spec().joint_names
 
 
 @dataclass(frozen=True)
@@ -118,14 +135,24 @@ class HandConfig:
 
 @dataclass(frozen=True)
 class CameraConfig:
-    width: int = 640
-    height: int = 480
-    fov_deg: float = 58.0
-    eye: tuple[float, float, float] = (0.06, -0.62, 1.34)
-    target: tuple[float, float, float] = (0.02, 0.0, 0.76)
-    up: tuple[float, float, float] = (0.0, 0.0, 1.0)
-    table_plane_z: float = 0.75
-    settle_steps: int = 24
+    width: int = field(default_factory=lambda: _v2_simulation_config().camera.width)
+    height: int = field(default_factory=lambda: _v2_simulation_config().camera.height)
+    fov_deg: float = field(default_factory=lambda: _v2_simulation_config().camera.fov_deg)
+    eye: tuple[float, float, float] = field(
+        default_factory=lambda: _v2_simulation_config().camera.eye
+    )
+    target: tuple[float, float, float] = field(
+        default_factory=lambda: _v2_simulation_config().camera.target
+    )
+    up: tuple[float, float, float] = field(
+        default_factory=lambda: _v2_simulation_config().camera.up
+    )
+    table_plane_z: float = field(
+        default_factory=lambda: _v2_simulation_config().camera.table_plane_z
+    )
+    settle_steps: int = field(
+        default_factory=lambda: _v2_simulation_config().camera.settle_steps
+    )
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -178,8 +205,12 @@ class LabConfig:
     tracker_centroid_px: float = 60.0
     tracker_max_missing_frames: int = 5
     min_tracking_confidence: float = 0.20
-    table_top_z: float = 0.75
-    table_half_extents: tuple[float, float] = (0.45, 0.28)
+    table_top_z: float = field(
+        default_factory=lambda: _v2_simulation_config().table_top_z
+    )
+    table_half_extents: tuple[float, float] = field(
+        default_factory=lambda: _v2_simulation_config().table_half_extents
+    )
     workspace: WorkspaceBounds = field(default_factory=WorkspaceBounds)
     arm: ArmConfig = field(default_factory=ArmConfig)
     hand: HandConfig = field(default_factory=HandConfig)

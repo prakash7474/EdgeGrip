@@ -229,3 +229,14 @@ class RunManager:
             self._state["pid"] = None
             self._process = None
             return dict(self._state)
+
+    def close(self) -> None:
+        """Shutdown hook: stop an active child process without deleting outbox data."""
+
+        with self._lock:
+            process = self._process
+            if process is None or process.poll() is not None:
+                self._process = None
+                self._state["pid"] = None
+                return
+        self.stop()

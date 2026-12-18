@@ -12,7 +12,6 @@ functions/libraries: ``ProviderManager`` for providers, ``ModelRegistry.rollback
 from __future__ import annotations
 
 import json
-import os
 import random
 import sqlite3
 import time
@@ -20,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from edgegrip.core.config import env_text
 from edgegrip.decisions.log import DECIDERS, OUTCOMES, DecisionLog
 from edgegrip.models.registry import ModelRegistry, ModelRegistryError, file_sha256
 from edgegrip.providers.registry import RegistryError, validate_provider
@@ -559,7 +559,7 @@ class LiveConsole:
         self.root = Path(project_root)
         self._manifest_path = Path(
             manifest_path
-            or os.getenv("MODEL_REGISTRY_PATH", "").strip()
+            or env_text("MODEL_REGISTRY_PATH", "")
             or self.root / "models" / "manifest.json"
         )
         self._decision_path_override = Path(decision_log_path) if decision_log_path else None
@@ -572,8 +572,8 @@ class LiveConsole:
         if self._decision_path_override is not None:
             return self._decision_path_override if self._decision_path_override.is_file() else None
         candidates = [
-            os.getenv("DECISION_LOG_PATH", "").strip(),
-            os.getenv("DECISION_DB_PATH", "").strip(),
+            env_text("DECISION_LOG_PATH", ""),
+            env_text("DECISION_DB_PATH", ""),
             str(self.root / "decisions.db"),
             str(self.root / "logs" / "decisions.db"),
             str(self.root / "logs" / "ui" / "decisions.db"),
@@ -845,8 +845,8 @@ class LiveConsole:
             demo=False,
             mock_providers=getattr(self.source, "mock_providers", None),
             provider_tags=tags,
-            serial_port=os.getenv("ACTUATION_SERIAL_PORT", ""),
-            actuator=os.getenv("ACTUATION_TRANSPORT", ""),
+            serial_port=env_text("ACTUATION_SERIAL_PORT", ""),
+            actuator=env_text("ACTUATION_TRANSPORT", ""),
         )
 
     def home(self, state: dict[str, Any], latency: dict[str, Any]) -> dict[str, Any]:

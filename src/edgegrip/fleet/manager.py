@@ -297,6 +297,15 @@ class FleetManager:
     def stop_monitor(self) -> None:
         self._monitor_stop.set()
 
+    def close(self) -> None:
+        """Stop the background monitor thread during application shutdown."""
+
+        self.stop_monitor()
+        thread = self._monitor_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=5.0)
+        self._monitor_thread = None
+
     # ------------------------------------------------------------------- gpu
     def local_gpu(self) -> dict[str, Any]:
         cached = self._gpu_cache.get("value")

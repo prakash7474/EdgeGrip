@@ -21,8 +21,8 @@ through the existing libraries (``ProviderManager``, ``ModelRegistry`` and
 from __future__ import annotations
 
 import hmac
-import os
 import re
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -32,6 +32,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from edgegrip.application import ApplicationSettings, create_application
 from edgegrip.decisions.log import DECIDERS, OUTCOMES
 from edgegrip.fleet.api import create_fleet_router
 from edgegrip.fleet.manager import FleetManager
@@ -41,14 +42,12 @@ from edgegrip.providers.registry import RegistryError
 from edgegrip.robot_lab.api import create_robot_lab_router
 from edgegrip.robot_lab.engine import RobotLabEngine
 from edgegrip.vision.api import create_vision_router
-from edgegrip.vision.service import build_analyzer
 from ui.console import (
     DEMO_BANNER,
     DemoConsole,
-    DemoProviderManager,
     LiveConsole,
 )
-from ui.data import DemoSource, LiveSource, parse_mock_providers
+from ui.data import DemoSource, LiveSource
 from ui.run_control import (
     PROJECT_ROOT,
     RunBusyError,
@@ -210,6 +209,7 @@ def create_app(
     robot_lab: Any = None,
     fleet: FleetManager | None = None,
     vision: Any = None,
+    settings: ApplicationSettings | None = None,
 ) -> FastAPI:
     """Build the console application.
 
@@ -235,35 +235,46 @@ def create_app(
         vision: Optional Mirage vision analyzer for tests. When omitted it is
             built from ``MIRAGE_*`` settings on the first ``/api/vision/*``
             request; the model itself is loaded lazily on the first analysis.
+        settings: Optional application settings. When omitted they are loaded
+            from the environment through ``edgegrip.core.config``.
     """
-    resolved_token = (token if token is not None else os.getenv("API_TOKEN", "")).strip()
-    parsed_mocks = parse_mock_providers(mock_providers or [])
-    if source is None:
-        source = DemoSource() if demo else LiveSource(mock_providers=parsed_mocks)
-    if run_manager is None:
-        run_manager = RunManager(demo=demo, project_root=project_root, source=source)
-    if provider_manager is None:
-        provider_manager = DemoProviderManager() if demo else ProviderManager()
-    if console is None:
-        console = (
-            DemoConsole(source, provider_manager)
-            if demo
-            else LiveConsole(
-                source,
-                provider_manager,
-                project_root=project_root,
-                manifest_path=manifest_path,
-                decision_log_path=decision_log_path,
-            )
-        )
-    policy = SecurityPolicy(
-        allowed_hosts=allowed_hosts or [],
-        csrf_mode=csrf_mode,
+    application = create_application(
+        demo=demo,
+        token=token,
+        mock_providers=mock_providers,
+        source=source,
+        run_manager=run_manager,
+        provider_manager=provider_manager,
+        project_root=project_root,
+        console=console,
         read_only=read_only,
+        csrf_mode=csrf_mode,
+        allowed_hosts=allowed_hosts,
         audit_path=audit_path,
+        manifest_path=manifest_path,
+        decision_log_path=decision_log_path,
+        robot_lab=robot_lab,
+        fleet=fleet,
+        vision=vision,
+        settings=settings,
     )
+    resolved_token = application.token
+    source = application.source
+    run_manager = application.run_manager
+    provider_manager = application.provider_manager
+    console = application.console
+    policy = application.security
 
-    app = FastAPI(title="EdgeGrip console", version="9.0.0")
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        application.startup()
+        try:
+            yield
+        finally:
+            application.shutdown()
+
+    app = FastAPI(title="EdgeGrip console", version="9.0.0", lifespan=lifespan)
+    app.state.application = application
     app.state.source = source
     app.state.runs = run_manager
     app.state.providers = provider_manager
@@ -272,33 +283,30 @@ def create_app(
     app.state.console = console
     app.state.security = policy
     app.state.read_only = policy.read_only
-    app.state.robot_lab = robot_lab
+    app.state.robot_lab = application.robot_lab
 
     def provide_robot_lab() -> RobotLabEngine:
-        if app.state.robot_lab is None:
-            app.state.robot_lab = RobotLabEngine()
-        return app.state.robot_lab
+        engine = application.get_robot_lab()
+        app.state.robot_lab = engine
+        return engine
 
     app.include_router(create_robot_lab_router(provide_robot_lab))
 
-    app.state.vision = vision
+    app.state.vision = application.vision
 
     def provide_vision() -> Any:
-        if app.state.vision is None:
-            app.state.vision = build_analyzer()
-        return app.state.vision
+        analyzer = application.get_vision()
+        app.state.vision = analyzer
+        return analyzer
 
     app.include_router(create_vision_router(provide_vision))
 
-    app.state.fleet = fleet
+    app.state.fleet = application.fleet
 
     def provide_fleet() -> FleetManager:
-        if app.state.fleet is None:
-            app.state.fleet = FleetManager(
-                provider_manager=provider_manager,
-                audit=policy.audit,
-            )
-        return app.state.fleet
+        manager = application.get_fleet()
+        app.state.fleet = manager
+        return manager
 
     app.include_router(create_fleet_router(provide_fleet))
 

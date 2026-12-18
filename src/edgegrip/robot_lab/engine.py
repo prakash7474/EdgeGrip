@@ -776,6 +776,13 @@ class RobotLabEngine:
             resolved = self.safety.set_mode(mode)
             return {"ok": True, "mode": resolved.value, "safety": self.safety.status()}
 
+    def close(self) -> None:
+        """Release the simulation backend; safe to call when already idle."""
+
+        close = getattr(self.backend, "close", None)
+        if callable(close):
+            close()
+
     def reset(self) -> dict:
         with self._lock:
             for task in self.tasks.all():

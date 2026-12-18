@@ -12,7 +12,6 @@ import csv
 import io
 import json
 import math
-import os
 import random
 import socket
 import sqlite3
@@ -27,6 +26,9 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from PIL import Image, ImageDraw, ImageFont
+
+from edgegrip.core.config import env_int, env_text
+from edgegrip.core.exceptions import ConfigurationError
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEMO_BANNER = "SIMULATED DATA - NOT A MEASUREMENT"
@@ -129,9 +131,11 @@ class FrameService:
             return self._cached
 
     def close(self) -> None:
-        if self._camera is not None:
+        camera = self._camera
+        self._camera = None
+        if camera is not None:
             try:
-                self._camera.release()
+                camera.release()
             except Exception:
                 pass
 
@@ -250,6 +254,9 @@ class DemoSource:
             },
         }
         self.frames = FrameService(demo=True, prediction=lambda: self._last_prediction)
+
+    def close(self) -> None:
+        self.frames.close()
 
     def _make_latency(self) -> list[dict[str, Any]]:
         rng = random.Random(11)
@@ -431,17 +438,20 @@ class LiveSource:
         self.root = Path(project_root)
         self.run_root = self.root / "logs" / "live"
         self.mock_providers = mock_providers or parse_mock_providers(
-            filter(None, os.getenv("UI_MOCK_PROVIDERS", "").split(","))
+            filter(None, env_text("UI_MOCK_PROVIDERS", "").split(","))
         )
         self.telemetry_path = Path(
             telemetry_path
-            or os.getenv("ROUTER_TELEMETRY_PATH", "").strip()
+            or env_text("ROUTER_TELEMETRY_PATH", "")
             or self.root / "logs" / "ui" / "router_telemetry.jsonl"
         )
-        self.environment = os.getenv("ENVIRONMENT_LABEL", "").strip() or "live"
+        self.environment = env_text("ENVIRONMENT_LABEL", "") or "live"
         self._broker_cache = (0.0, {"status": "unknown"})
         self._last_prediction: dict[str, Any] | None = None
         self.frames = FrameService(demo=False, prediction=lambda: self._last_prediction)
+
+    def close(self) -> None:
+        self.frames.close()
 
     # ------------------------------------------------------------- artifacts
     def _latest_run_dir(self) -> Path | None:
@@ -638,10 +648,10 @@ class LiveSource:
         now = time.monotonic()
         if now - self._broker_cache[0] < 3.0:
             return self._broker_cache[1]
-        host = os.getenv("MQTT_BROKER_HOST", "127.0.0.1").strip() or "127.0.0.1"
+        host = env_text("MQTT_BROKER_HOST", "127.0.0.1") or "127.0.0.1"
         try:
-            port = int(os.getenv("MQTT_BROKER_PORT", "1883"))
-        except ValueError:
+            port = env_int("MQTT_BROKER_PORT", 1883)
+        except ConfigurationError:
             port = 1883
         status = "unavailable"
         try:
@@ -818,7 +828,7 @@ class LiveSource:
         return {"ok": True, "provider": provider, "action": action, "demo": False}
 
     def software_stop(self) -> dict[str, Any]:
-        port = os.getenv("ACTUATION_SERIAL_PORT", "").strip()
+        port = env_text("ACTUATION_SERIAL_PORT", "")
         if not port:
             return {
                 "ok": False,

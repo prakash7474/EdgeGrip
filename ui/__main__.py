@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 
 import uvicorn
 
+from edgegrip.application import ApplicationSettings
 from ui.data import DEMO_BANNER, parse_mock_providers
 from ui.server import BindError, create_app, validate_bind
 
@@ -47,7 +47,8 @@ def main(argv: list[str] | None = None) -> int:
         print("error: --port must be between 1 and 65535", file=sys.stderr)
         return 2
 
-    token = os.getenv("API_TOKEN", "").strip()
+    settings = ApplicationSettings.from_env()
+    token = settings.api_token
     try:
         validate_bind(args.host, allow_remote=args.allow_remote, token=token)
         mocks = parse_mock_providers(args.mock_provider)
@@ -65,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         read_only=args.read_only,
         csrf_mode="always",
         allowed_hosts=allowed_hosts,
+        settings=settings,
     )
     print(f"EdgeGrip console: http://{args.host}:{args.port}")
     if args.demo:
