@@ -1,6 +1,7 @@
 # Robot Lab architecture
 
-Robot Lab is a simulation-only extension of EdgeGrip. It observes a table
+Robot Lab is the simulation-only front end for Simulation V2
+(`edgegrip.simulation`). It observes a table
 through an RGB camera, detects tools, selects a target deterministically, plans
 a grasp and a joint-space motion path, executes it in a simulation backend and
 verifies the lift. It never sends commands to physical actuators and does not
@@ -75,9 +76,11 @@ task may reserve an object; duplicate executions are refused with HTTP 409.
 `edgegrip.robot_lab.backend.SimulationBackend` is the seam between planning and
 physics. Current implementations:
 
-* `PyBulletBackend` — loads `edgegrip_lab_arm.urdf`, the three-finger hand and
-  the catalog tool URDFs, drives position motors, reads contacts, renders the
-  camera with `getCameraImage`.
+* `PyBulletBackend` — wraps `edgegrip.simulation.engine.SimulationEngine`
+  (Simulation V2): loads the six-axis `edgegrip_arm_v2.urdf`, the selected
+  parallel-jaw or adaptive three-finger gripper and the catalog tool URDFs,
+  drives position motors, reads contacts, renders the camera with
+  `getCameraImage` and exposes the V2 tool changer and safety state.
 * `MockBackend` — deterministic in-process stand-in. It is explicitly **not**
   physics; it models contact against the tool's handle axis and moves an
   attached object with the tool tip. It exists so the full pipeline and UI can

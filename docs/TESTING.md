@@ -13,7 +13,7 @@ Windows PowerShell (executed in this workspace):
 
 ```powershell
 python -m venv .venv
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-test.txt
 Copy-Item .env.example .env
 $env:SKIP_PHASE2_DOCKER_TESTS = "1"
 python -m pytest -q
@@ -24,7 +24,7 @@ Bash/macOS/Linux:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-test.txt
 cp .env.example .env
 SKIP_PHASE2_DOCKER_TESTS=1 python -m pytest -q
 ```

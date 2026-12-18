@@ -65,13 +65,22 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Test status
 
 Collected from the repository with `python -m pytest --collect-only -q`
-(300 tests). Statuses below are from the offline run in this workspace on
-Windows 11 with Python 3.14.5:
+(343 tests). Statuses below are from the offline run in this workspace on
+Linux with Python 3.14.4 (project venv; `pybullet`, Docker, torch, Playwright
+and real hardware are not available):
 
 ```text
 SKIP_PHASE2_DOCKER_TESTS=1 python -m pytest -q -m "not real_model and not pybullet"
-273 passed, 18 skipped, 9 deselected
+305 passed, 3 failed, 19 skipped, 16 deselected
 ```
+
+The 3 failures are environment-related and were already failing before the
+refactor: the two `tests/phase4/test_tc4_conflict.py` subprocess tests
+(`test_tc4_10_*`, `test_tc4_11_*`) and
+`tests/test_ui_dashboard.py::test_ui_default_bind_is_loopback_and_remote_bind_needs_flag_and_token`
+(`python -m ui` in a subprocess cannot import `edgegrip` because the package
+is not installed in the venv). PyBullet-only tests (16 deselected) are
+classified `pybullet` and skip when the package cannot import.
 
 <!-- TEST_TABLE_START -->
 | Test ID | Test file | Status |
@@ -216,6 +225,22 @@ SKIP_PHASE2_DOCKER_TESTS=1 python -m pytest -q -m "not real_model and not pybull
 | TC-RL-31 | tests/robot_lab/test_tc_rl_perception.py | Passed — all fixture tools inside the workspace |
 | TC-RL-32 | tests/robot_lab/test_tc_rl_pybullet.py | Skipped — pybullet cannot import (DLL policy) |
 | TC-RL-33 | tests/robot_lab/test_tc_rl_pybullet.py | Skipped — pybullet cannot import (DLL policy) |
+| TC-SIM-01 | tests/simulation/test_tc_sim_model.py | Passed — arm URDF has six revolute joints, config limits, mass and geometry |
+| TC-SIM-02 | tests/simulation/test_tc_sim_model.py | Passed — parallel-jaw and three-finger URDFs valid; unknown gripper rejected |
+| TC-SIM-03 | tests/simulation/test_tc_sim_model.py | Passed — FK flange/tip consistency, Jacobian and quaternion round trip |
+| TC-SIM-04 | tests/simulation/test_tc_sim_model.py | Passed — top-down IK reaches table targets; unreachable pose rejected |
+| TC-SIM-05 | tests/simulation/test_tc_sim_model.py | Passed — joint, velocity, opening and payload-mass limits enforced |
+| TC-SIM-06 | tests/simulation/test_tc_sim_model.py | Passed — 2 kg payload static torque estimate; payload_validated is false |
+| TC-SIM-07 | tests/simulation/test_tc_sim_model.py | Passed — config defaults and invalid URDF error handling |
+| TC-SIM-08 | tests/simulation/test_tc_sim_planning.py | Passed — workcell obstacles and collision checker table/obstacle detection |
+| TC-SIM-09 | tests/simulation/test_tc_sim_planning.py | Passed — pick/place, RRT-Connect and quintic trajectory plans |
+| TC-SIM-10 | tests/simulation/test_tc_sim_planning.py | Passed — tool changer attaches both grippers, clamps openings and contacts |
+| TC-SIM-11 | tests/simulation/test_tc_sim_planning.py | Passed — RGB projection and depth round trip |
+| TC-SIM-12 | tests/simulation/test_tc_sim_pybullet.py | Skipped — pybullet cannot import; headless engine and camera test |
+| TC-SIM-13 | tests/simulation/test_tc_sim_pybullet.py | Skipped — pybullet cannot import; tool changer, reset and object spawn test |
+| SIM-V2 | tests/simulation/test_simulation_v2.py | Passed (22 tests) — six-axis model, FK/IK, trajectory, safety, gripper, camera, API and UI pipeline |
+| SIM-V2-PB | tests/simulation/test_simulation_pybullet.py | Skipped — pybullet cannot import; physics scene, contact and pick-and-place tests |
+| CORE | tests/core/test_core_contracts.py | Passed — M1 core config, logging, exceptions, events, interfaces and import boundaries |
 | TC10.1 | tests/phase10/test_tc10_ssh.py | Passed — fingerprint confirmation required; changed key refused |
 | TC10.2 | tests/phase10/test_tc10_ssh.py | Passed — unknown steps and unsafe parameters rejected |
 | TC10.3 | tests/phase10/test_tc10_machines.py | Passed — inventory validation, persistence, duplicate/local guards |
@@ -900,8 +925,10 @@ RUN_REAL_MIRAGE=1 python -m pytest tests/vision/test_vision_real.py -v -m real_m
 
 ## Robot Lab — perception-driven simulated picking
 
-Robot Lab is a simulation-only extension of EdgeGrip: a simulated 4-DOF arm
-with a three-finger hand observes a workbench, detects tools with the M1
+Robot Lab is a simulation-only front end for **Simulation V2**, the single
+authoritative simulation package (`src/edgegrip/simulation/`). A custom
+six-axis EdgeGrip Industrial Arm V2 with interchangeable parallel-jaw and
+adaptive three-finger grippers observes a workbench, detects tools with the M1
 perception stack (or a labelled mock), selects one target deterministically,
 plans a grasp and a collision-checked joint path, executes it in PyBullet (or
 an offline mock backend) and verifies contact and lift. It never commands
@@ -925,38 +952,52 @@ and does not change Phase 1–9.
 - Demo: **Run perception** → instruction `Pick the screwdriver.` →
   **Create task** → **Plan grasp** → **Approve + execute**. The bottom timeline
   shows state transitions, contacts and the measured lift.
-- API: `GET /api/robot-lab/status|scene|frame|objects|tasks`,
-  `POST /api/robot-lab/perception/run|tasks|tasks/{id}/plan|tasks/{id}/execute|stop|pause|resume|reset|mode`.
+- API: `GET /api/robot-lab/status|scene|frame|objects|tasks|telemetry`,
+  `POST /api/robot-lab/perception/run|tasks|tasks/{id}/plan|tasks/{id}/execute|joints|tool|tool/detach|gripper|stop|pause|resume|clear-estop|reset|mode`.
   See `docs/robot_lab/API.md`.
 - Tests: `python -m pytest tests/robot_lab -q -m "not pybullet"` (31 offline
   tests, mock backend, no model download). Two additional PyBullet integration
   tests are marked `pybullet` and skip when the package cannot import.
-- Honest limits: the arm is a 4-DOF approximation (no independent wrist yaw);
-  RGB-only perception gives table-plane coordinates, not depth; tool heights
-  and handle widths are catalog priors; a simulated lift is not evidence of a
-  real grasp. In this workspace PyBullet and torch are blocked by an
-  Application Control policy, so the PyBullet backend and real model were not
-  executed here. See `docs/robot_lab/TEST_RESULTS.md`.
+- Honest limits: the six-axis arm, grippers and 2 kg payload target are
+  simulation models, not validated hardware; the 2 kg figure is checked only
+  by a static torque estimate in the simulator (see `payload_validated` in
+  `GET /api/robot-lab/status`) and has no physical payload test. Link inertias
+  and friction values are plausible placeholders. RGB-only perception gives
+  table-plane coordinates, not depth; tool heights and handle widths are
+  catalog priors; a simulated lift is not evidence of a real grasp. In this
+  Windows workspace `pybullet` is installed but its DLL is blocked by the
+  machine Application Control policy, so the PyBullet backend was not executed
+  here; the offline mock backend and pure-Python simulation tests were run.
+  See `docs/robot_lab/TEST_RESULTS.md` and `docs/simulation/README.md`.
 
 
-## Simulation prototype (PyBullet)
+## Simulation V2 (PyBullet)
 
-An isolated, optional PyBullet virtual-testing environment for the software-side
-pick sequence lives in `edgegrip_sim/`. It is not a validated model of the
-final hand: the two-finger gripper and screwdriver are proxies, the XYZ stage
-is kinematic, and a successful sim result is not a real-world grasp metric.
-It does not run the perception model automatically; the homography helper in
-`edgegrip_sim/perception_bridge.py` shows the interface for a later
-perception integration.
+`src/edgegrip/simulation/` is the single authoritative simulation for
+EdgeGrip. The legacy `edgegrip_sim/` prototype, the `panda_sim/` 7-DOF model
+and the standalone `EdgeGrip-PyBullet-Sim/` and
+`EdgeGrip_Simulation_V2_PyBullet/` copies were removed.
 
-```powershell
-pip install -r requirements-simulation.txt
-python -m edgegrip_sim --gui            # inspect scene
-python -m edgegrip_sim --headless --test --result simulation_result.json
-python -m pytest edgegrip_sim/tests -q  # 3 pass, 1 skips if pybullet missing
-```
-
-See `edgegrip_sim/docs/DESIGN_NOTES.md`.
+- Robot: custom **6-DOF EdgeGrip Industrial Arm V2** URDF (visual and
+  collision geometry separate), joint limits, effort/velocity limits and
+  inertia blocks; 2 kg payload target (design target, not physically
+  validated).
+- Tools: parallel-jaw gripper and adaptive three-finger gripper with a tool
+  changer; workcell table, back rail, divider, box/cylinder objects and URDF
+  objects; RGB-D camera; controls, safety, trajectory, RRT-Connect and
+  Cartesian planning, IK/FK and collision checking.
+- Interfaces: `python -m edgegrip.simulation` CLI, Robot Lab backend and API
+  (`/api/robot-lab/*`), dashboard screen `#/robot-lab`. No `/api/panda/*`
+  routes or Panda screen remain.
+- Install: `pip install -r requirements-simulation.txt` (`pybullet` is
+  optional for the offline tests; the engine needs it at runtime).
+- Run headless: `python -m edgegrip.simulation --headless --steps 240 --json`
+  (add `--gripper three_finger` or `--pick-and-place`).
+- Tests: `python -m pytest tests/simulation -q -m "not pybullet"` (offline
+  model, FK/IK, planning, collision, gripper, camera, API and UI tests).
+  PyBullet tests are marked `pybullet` and skip when the package cannot
+  import. `tests/robot_lab` runs the perception-to-pick pipeline offline.
+- Docs: `docs/simulation/README.md` and `docs/robot_lab/`.
 
 
 ## License

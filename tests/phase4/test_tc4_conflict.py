@@ -566,7 +566,7 @@ def test_tc4_10_worker_crashes_after_inference_before_ack(providers, frame, tmp_
     conflict_db = tmp_path / "conflict.db"
     processed_db = tmp_path / "processed.db"
 
-    env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT)}
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(PROJECT_ROOT / "src"), str(PROJECT_ROOT)])}
     proc = subprocess.run(
         [sys.executable, str(HERE / "_crash_worker.py"),
          "--endpoint", providers["a"],
@@ -609,7 +609,7 @@ def test_tc4_11_edge_killed_mid_task_restarted_in_separate_process(providers, fr
     image_path = tmp_path / "frame.jpg"
     image_path.write_bytes(frame.jpeg_bytes)
     task_id = "task-edge-restart-1"
-    env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT)}
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(PROJECT_ROOT / "src"), str(PROJECT_ROOT)])}
 
     killed = subprocess.run(
         [sys.executable, str(HERE / "_edge_restart.py"), "enqueue",

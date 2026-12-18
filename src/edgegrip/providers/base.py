@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from edgegrip.core.interfaces import ProviderAdapter
+
 
 @dataclass
 class ProviderResult:
@@ -21,7 +23,7 @@ class ProviderResult:
     score: float | None = None
 
 
-class Provider(Protocol):
+class Provider(ProviderAdapter, Protocol):
     name: str
     endpoint: str
 

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<robot name="edgegrip_parallel_jaw">
+  <material name="gripper_dark"><color rgba="0.12 0.14 0.16 1"/></material>
+  <material name="finger_rubber"><color rgba="0.20 0.22 0.24 1"/></material>
+  <link name="gripper_base">
+    <inertial><mass value="0.35"/><origin xyz="0 0 0"/><inertia ixx="0.0004" ixy="0" ixz="0" iyy="0.0004" iyz="0" izz="0.0004"/></inertial>
+    <visual><geometry><box size="0.09 0.11 0.055"/></geometry><material name="gripper_dark"/></visual>
+    <collision><geometry><box size="0.09 0.11 0.055"/></geometry></collision>
+  </link>
+  <link name="left_finger">
+    <inertial><mass value="0.10"/><origin xyz="0 0 -0.055"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.00005"/></inertial>
+    <visual><origin xyz="0 0 -0.055"/><geometry><box size="0.025 0.025 0.11"/></geometry><material name="finger_rubber"/></visual>
+    <collision><origin xyz="0 0 -0.055"/><geometry><box size="0.025 0.025 0.11"/></geometry></collision>
+  </link>
+  <link name="right_finger">
+    <inertial><mass value="0.10"/><origin xyz="0 0 -0.055"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.00005"/></inertial>
+    <visual><origin xyz="0 0 -0.055"/><geometry><box size="0.025 0.025 0.11"/></geometry><material name="finger_rubber"/></visual>
+    <collision><origin xyz="0 0 -0.055"/><geometry><box size="0.025 0.025 0.11"/></geometry></collision>
+  </link>
+  <joint name="left_jaw_joint" type="prismatic"><parent link="gripper_base"/><child link="left_finger"/><origin xyz="0 0.0125 -0.025"/><axis xyz="0 1 0"/><limit lower="0.0" upper="0.045" effort="40" velocity="0.08"/><dynamics damping="0.2"/></joint>
+  <joint name="right_jaw_joint" type="prismatic"><parent link="gripper_base"/><child link="right_finger"/><origin xyz="0 -0.0125 -0.025"/><axis xyz="0 1 0"/><limit lower="-0.045" upper="0.0" effort="40" velocity="0.08"/><dynamics damping="0.2"/></joint>
+</robot>

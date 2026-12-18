@@ -42,6 +42,25 @@ class ModeRequest(BaseModel):
     confirm: bool = False
 
 
+class JointCommandRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    joints: list[float] = Field(..., min_length=6, max_length=6)
+
+
+class ToolRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tool: Literal["parallel", "three_finger"]
+
+
+class GripperRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["open", "close"] | None = None
+    opening_m: float | None = Field(None, ge=0.0, le=0.2)
+
+
 class TaskHistoryEvent(BaseModel):
     state: str
     timestamp: str
@@ -85,6 +104,8 @@ def _engine_call(action: Callable[[], Any]) -> Any:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 def create_robot_lab_router(engine_provider: Callable[[], RobotLabEngine]) -> APIRouter:
@@ -141,6 +162,30 @@ def create_robot_lab_router(engine_provider: Callable[[], RobotLabEngine]) -> AP
         approved = bool(body.approved) if body else False
         task = _engine_call(lambda: engine().execute_task(task_id, approved=approved))
         return {"task": task.to_dict()}
+
+    @router.post("/joints")
+    def command_joints(body: JointCommandRequest) -> dict:
+        return _engine_call(lambda: engine().set_joints(body.joints))
+
+    @router.post("/tool")
+    def attach_tool(body: ToolRequest) -> dict:
+        return _engine_call(lambda: engine().select_tool(body.tool))
+
+    @router.post("/tool/detach")
+    def detach_tool() -> dict:
+        return _engine_call(lambda: engine().detach_tool())
+
+    @router.post("/gripper")
+    def gripper(body: GripperRequest) -> dict:
+        return _engine_call(
+            lambda: engine().gripper_command(
+                action=body.action, opening_m=body.opening_m
+            )
+        )
+
+    @router.get("/telemetry")
+    def telemetry() -> dict:
+        return engine().telemetry()
 
     @router.post("/stop")
     def stop() -> dict:

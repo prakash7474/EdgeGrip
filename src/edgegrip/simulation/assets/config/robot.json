@@ -1,0 +1,55 @@
+{
+  "name": "EdgeGrip Industrial Arm V2",
+  "payload_target_kg": 2.0,
+  "dimensions_m": {
+    "base_diameter": 0.18,
+    "base_height": 0.15,
+    "shoulder_height_from_ground": 0.27,
+    "upper_arm_length": 0.35,
+    "forearm_length": 0.3,
+    "wrist_assembly_length": 0.16
+  },
+  "joint_names": [
+    "J1_base",
+    "J2_shoulder",
+    "J3_elbow",
+    "J4_wrist_roll",
+    "J5_wrist_pitch",
+    "J6_wrist_yaw"
+  ],
+  "joint_limits_degrees": [
+    [
+      -170,
+      170
+    ],
+    [
+      -90,
+      120
+    ],
+    [
+      -150,
+      150
+    ],
+    [
+      -180,
+      180
+    ],
+    [
+      -120,
+      120
+    ],
+    [
+      -180,
+      180
+    ]
+  ],
+  "physics": {
+    "time_step": 0.0041666666667,
+    "solver_iterations": 100,
+    "gravity": [
+      0,
+      0,
+      -9.81
+    ]
+  }
+}

@@ -1,3 +1,7 @@
+> **Historical audit.** This document records the pre-migration Robot Lab.
+> The 4-DOF arm and `edgegrip_sim/` prototype were replaced by EdgeGrip
+> Simulation V2 (`src/edgegrip/simulation/`); see `docs/simulation/README.md`.
+
 # Robot Lab — repository audit (Stage 1)
 
 Date: 2026-12-04. Scope: inspect before editing; record what exists, what is

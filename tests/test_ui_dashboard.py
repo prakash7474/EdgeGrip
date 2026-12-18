@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import json
+import os
 import re
 import socket
 import subprocess
@@ -28,7 +29,18 @@ from ui.run_control import RunValidationError, validate_run_params
 from ui.server import BindError, create_app, validate_bind
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+SRC_DIR = PROJECT_ROOT / "src"
 TOKEN = "phase7-ui-token-not-a-real-secret"
+
+
+def _subprocess_env(**overrides: str) -> dict[str, str]:
+    """Child process env that can import edgegrip from src/ without editable install."""
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(
+        part for part in (str(SRC_DIR), str(PROJECT_ROOT), env.get("PYTHONPATH", "")) if part
+    )
+    env.update(overrides)
+    return env
 
 
 def _free_port() -> int:
@@ -265,6 +277,7 @@ def test_ui_default_bind_is_loopback_and_remote_bind_needs_flag_and_token():
     result = subprocess.run(
         [sys.executable, "-m", "ui", "--host", "0.0.0.0", "--port", "65530"],
         cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=20,
+        env=_subprocess_env(),
     )
     assert result.returncode == 2
     assert "refusing a non-loopback bind" in result.stderr
@@ -273,7 +286,7 @@ def test_ui_default_bind_is_loopback_and_remote_bind_needs_flag_and_token():
         [sys.executable, "-m", "ui", "--host", "0.0.0.0", "--port", "65530",
          "--allow-remote"],
         cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=20,
-        env={**__import__("os").environ, "API_TOKEN": ""},
+        env=_subprocess_env(API_TOKEN=""),
     )
     assert result.returncode == 2
     assert "API_TOKEN" in result.stderr

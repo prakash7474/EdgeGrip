@@ -1,56 +1,62 @@
 # Robot model and workspace
 
-The simulation uses a configurable **4-DOF arm approximation** with a
-**three-finger hand approximation**. It is a virtual mechanism for testing
-software, not a validated model of the physical EdgeGrip hand or any specific
-industrial robot.
+Robot Lab uses **EdgeGrip Simulation V2**, a custom **6-DOF industrial arm**
+with interchangeable **parallel-jaw** and **adaptive three-finger** grippers.
+The model is a simulation baseline, not a validated physical robot.
 
 ## Kinematic chain
 
 ```text
-base_link (fixed)
-  base_yaw          revolute +Z      -180° … 180°
-  column_link
-  shoulder_pitch    revolute -Y      -155° … 52°
-  upper_arm_link    L1 = 0.30 m
-  elbow_pitch       revolute -Y      -11° … 155°
-  forearm_link      L2 = 0.29 m
-  wrist_pitch       revolute -Y      -178° … 178°
-  wrist_link (palm)
-  three prismatic fingers (120° apart)
+base_link (fixed, 180 mm base)
+  J1_base          revolute +Z      -170° … 170°
+  shoulder_link
+  J2_shoulder      revolute +Y      -90° … 120°
+  upper_arm_link   L1 = 0.35 m
+  J3_elbow         revolute +Y      -150° … 150°
+  forearm_link     L2 = 0.30 m
+  J4_wrist_roll    revolute +X      -180° … 180°
+  wrist_roll_link
+  J5_wrist_pitch   revolute +Y      -120° … 120°
+  wrist_pitch_link
+  J6_wrist_yaw     revolute +X      -180° … 180°
+  wrist_yaw_link
+  tool_flange      fixed, wrist assembly total 0.16 m
 ```
 
-* The negative Y joint axes make a positive pitch lift the link in +Z; this
-  matches `motion/kinematics.py`.
-* The shoulder sits at `base_z + 0.35 m` (0.05 m base plate + 0.30 m column).
-  The column height is part of the model so the elbow can stay above the table
-  during a top-down approach.
-* `wrist_to_tool_m = 0.11 m` is the distance from the wrist joint to the tool
-  tip. A top-down grasp therefore puts the wrist 11 cm above the fingertip.
-* Joint velocity limits: 1.2, 1.0, 1.2, 1.6 rad/s. Motion is interpolated at
-  240 Hz; teleporting the base is not used for robot motion.
+- Nominal reach: 0.35 + 0.30 + 0.16 = **0.81 m** to the flange; the tool tip is
+  a further 0.085 m along the flange +X axis.
+- Joint velocity limits: 2.0, 2.0, 2.5, 3.0, 3.0, 3.5 rad/s.
+- Joint effort limits: 180, 180, 120, 55, 45, 35 N·m.
+- URDF: `src/edgegrip/simulation/assets/urdf/edgegrip_arm_v2.urdf`.
+- Config: `src/edgegrip/simulation/assets/config/robot.json` and
+  `ArmConfig` in `src/edgegrip/robot_lab/config.py`.
 
-URDF: `src/edgegrip/robot_lab/assets/edgegrip_lab_arm.urdf`.
-Config: `ArmConfig` / `HandConfig` in `config.py`.
+## Kinematics and IK
 
-## Three-finger hand
+`edgegrip.robot_lab.motion.kinematics.ArmKinematics` delegates to the
+URDF-derived `edgegrip.simulation.robot.kinematics.RobotKinematics`.
+Forward kinematics computes the full chain and geometric Jacobian without
+PyBullet. Inverse kinematics uses damped least-squares numerical IK
+(`edgegrip.simulation.planning.ik`) with joint-limit clamping and deterministic
+multi-start seeds. Top-down grasps point the tool +X axis straight down and
+set the hand yaw through the wrist joints.
 
-| Property | Value |
-|---|---|
-| Fingers | 3, prismatic, 120° around the tool axis |
-| Prismatic stroke | 0 … 42 mm per finger |
-| Opening range | 12 … 85 mm |
-| Preshape | `spread` (open) / `pinch` |
-| Finger force | 25 N |
-| Finger joints | `finger_0_slide`, `finger_1_slide`, `finger_2_slide` |
+## Grippers and tool changer
 
-The legacy two-finger `edgegrip_sim` gripper is preserved unchanged as a
-baseline; Robot Lab uses its own URDF so the prototype demo keeps working.
+| Tool | Fingers | Opening | Joints |
+|---|---|---|---|
+| Parallel-jaw | 2 opposing, synchronized | 0 … 85 mm | `left_jaw_joint`, `right_jaw_joint` (prismatic) |
+| Adaptive three-finger | 3 independent | 0 … 85 mm | `finger_1_joint`, `finger_2_joint`, `finger_3_joint` (revolute) |
+
+The tool changer attaches a gripper to the `tool_flange` link with a common
+mounting interface, validates the attachment, checks collisions after
+attachment and supports detach. Grasp validation requires physical finger
+contacts (both parallel jaws, or at least two of three fingers).
 
 ## Tool catalog
 
 Six tools are defined in `tools.py` with compound primitive geometry, mass,
-friction, dimensions and a **handle width** used for grasp opening:
+friction, dimensions and a handle width used for grasp opening:
 
 | Tool | L × W × H (m) | Mass | Handle width |
 |---|---|---|---|
@@ -61,11 +67,7 @@ friction, dimensions and a **handle width** used for grasp opening:
 | Adjustable wrench | 0.25 × 0.052 × 0.018 | 0.36 kg | 26 mm |
 | Spanner | 0.24 × 0.038 × 0.012 | 0.24 kg | 20 mm |
 
-Tools are not identical boxes: each is a compound of boxes/cylinders with a
-distinct colour. Each tool has a unique body id in the simulator, a category,
-pose, collision geometry, mass, friction and bounding dimensions.
-
-Generate or refresh the URDF files after editing the catalog:
+Generate or refresh the tool URDF files after editing the catalog:
 
 ```bash
 python -m edgegrip.robot_lab.assets_build
@@ -76,9 +78,9 @@ python -m edgegrip.robot_lab.assets_build
 | Property | Value |
 |---|---|
 | Table | 0.90 m × 0.56 m, top at z = 0.75 m |
-| Arm base | (-0.30, -0.05) m |
+| Arm base | (-0.30, -0.05, 0.75) m |
 | Planning workspace | x -0.20…0.38, y -0.28…0.28, z 0.755…1.20 m |
-| Max reach | 0.59 m from the shoulder |
+| Nominal reach | 0.81 m to the flange |
 | Obstacles | back rail and a divider, each an AABB |
 | Camera | 640×480, 58° FOV, eye (0.06, -0.62, 1.34), table target |
 
@@ -86,23 +88,9 @@ Reachability requires both the workspace XY bounds and a radius between 0.10 m
 and `max_reach - 0.03 m` from the base. A pose inside the box can still be
 rejected if inverse kinematics or the collision check fails.
 
-## Adding a tool
-
-1. Add a `ToolSpec` to `TOOL_CATALOG` (length, width, height, mass, handle
-   width, alphanumeric aliases, primitive parts).
-2. Run `python -m edgegrip.robot_lab.assets_build`.
-3. Add a `ToolPlacement` to `config.default_scene()` inside the workspace.
-4. Add the label to `SUPPORTED_TOOL_PROMPTS`/`ALLOWED_PROMPTS` for real
-   Grounding DINO prompts.
-5. Add a test next to `tests/robot_lab/test_tc_rl_grasp.py` for the new tool's
-   grasp opening and reach.
-
 ## Limitations
 
-* A 4-DOF arm cannot rotate the hand about Z independently; the base aims at
-  the target and the hand inherits that yaw. A three-finger hand tolerates the
-  residual orientation offset, but a requested tool-axis yaw is a preference,
-  not an independently achievable rotation.
-* Link inertias and friction values are plausible placeholders. They were not
+- Link inertias and friction values are plausible placeholders. They were not
   identified from a real mechanism.
-* The simulated mass/friction of a tool is not evidence of a real grasp force.
+- The 2 kg payload is a design target checked only by a static torque estimate.
+- The simulated mass/friction of a tool is not evidence of a real grasp force.
