@@ -87,6 +87,9 @@ class Worker:
         self.client.on_connect = self._on_connect
         self.client.on_message = self._on_message
         self._connected = threading.Event()
+        self._stop = threading.Event()
+        self._last_reconnect_at = 0.0
+        self._reconnect_watchdog: threading.Thread | None = None
         self.inference_endpoint = inference_endpoint
         self.inference_api_key = inference_api_key
         self.cloud_client = None
@@ -134,10 +137,66 @@ class Worker:
     def start(self):
         self._build_router()
         self.cloud_client = CloudClient(self.inference_endpoint or "http://127.0.0.1:8000/predict", api_key=self.inference_api_key)
-        self.client.connect(self.settings.broker_host, self.settings.broker_port, 60)
+        self._connect()
+
+    def _connect(self):
+        # paho replaces the connection object on connect, so re-attach the
+        # callbacks: otherwise the frame subscription and the message handler
+        # are lost after the broker restarts.
+        self.client.on_connect = self._on_connect
+        self.client.on_message = self._on_message
+        self._connected.clear()
+        try:
+            self.client.connect(self.settings.broker_host, self.settings.broker_port, 60)
+        except Exception as e:
+            LOG.warning("Worker connect failed: %s", e)
+            return
         self.client.loop_start()
         self._connected.wait(timeout=10)
         self.client.subscribe(self.settings.topic_publish, qos=1)
+        self._start_watchdog()
+
+    def _start_watchdog(self):
+        if self._reconnect_watchdog is not None and self._reconnect_watchdog.is_alive():
+            return
+        self._reconnect_watchdog = threading.Thread(target=self._watch_loop, daemon=True)
+        self._reconnect_watchdog.start()
+
+    def _watch_loop(self):
+        # Keep the subscription alive when the broker drops the TCP connection
+        # without a clean disconnect. ACKs and resends depend on it.
+        while not self._stop.is_set():
+            try:
+                self._reconnect_if_stalled()
+            except Exception as e:
+                LOG.warning("Reconnect check failed: %s", e)
+            time.sleep(1)
+
+    def _reconnect_if_stalled(self):
+        """Reconnect when the TCP connection is gone.
+
+        Paho treats an idle connection as alive. If the broker goes away
+        without the client noticing, publishes and ACKs are silently lost and
+        nothing resends them. Reconnecting every second only while the
+        connection is dead keeps a long-idle worker from logging spam and
+        avoids reconnecting a healthy worker.
+        """
+        # paho exposes the socket, or None when disconnected.
+        sock = None
+        for attr in ("_sock", "sock"):
+            value = getattr(self.client, attr, None)
+            if value is not None:
+                sock = value
+                break
+        if sock is not None:
+            return
+        if self._stop.is_set():
+            return
+        if self._last_reconnect_at and time.time() - self._last_reconnect_at < 5:
+            return
+        self._last_reconnect_at = time.time()
+        LOG.warning("Worker connection lost; reconnecting")
+        self._connect()
 
     def stop(self):
         try:
@@ -155,6 +214,13 @@ class Worker:
         if rc == 0:
             self._connected.set()
             LOG.info("Worker connected to broker")
+            try:
+                # Re-subscribe: a broker restart drops the subscription, and a
+                # persistent session alone does not deliver frames that were
+                # published while the worker was offline.
+                self.client.subscribe(self.settings.topic_publish, qos=1)
+            except Exception as e:
+                LOG.warning("Worker re-subscribe failed: %s", e)
         else:
             LOG.warning("Worker connect rc=%s", rc)
 

@@ -276,9 +276,9 @@ expired deadlines were configured by the test.
 | first 20 after A starts hanging (breaker closed) | 20 | 100% | A gets ~750 ms (1.5 s / 2 providers), B gets the rest |
 | first 20 after the breaker opened | 20 | 100% | A skipped, B answers immediately |
 
-Group 1 measured attempt budgets: [749.95, 749.968, 749.974, 749.977, 749.98, 749.981, 749.982, 749.983, 749.986, 749.987, 749.988, 749.99, 932.032, 932.13, 932.173, 932.298, 932.933, 933.215, 933.257, 933.407, 933.484, 933.611, 933.613, 933.691, 933.756, 933.944, 934.19, 934.322, 934.326, 934.466, 934.505, 934.691] ms
-Group 1 elapsed: min 570 / median 573 / max 577 ms
-Group 2 elapsed: min 3 / median 4 / max 8 ms
+Group 1 measured attempt budgets: [749.963, 749.968, 749.97, 749.977, 749.978, 749.979, 749.98, 749.981, 749.982, 749.985, 749.986, 749.987, 917.077, 930.752, 931.19, 933.031, 933.098, 933.268, 933.445, 933.464, 933.478, 933.557, 933.67, 933.789, 933.798, 933.924, 934.109, 934.144, 934.428, 934.728, 934.904, 935.128] ms
+Group 1 elapsed: min 570 / median 573 / max 590 ms
+Group 2 elapsed: min 4 / median 5 / max 7 ms
 <!-- TC4_9_DEADLINE_TIMEOUT:END -->
 
 <!-- TC4_8_FULL_WORKER:START -->
