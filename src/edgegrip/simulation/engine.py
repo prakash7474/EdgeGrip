@@ -76,6 +76,10 @@ class SimulationEngine:
         self.workcell = Workcell(
             table_top_z=self.config.table_top_z,
             table_half_extents=self.config.table_half_extents,
+            pedestal_center=self.config.pedestal_center,
+            pedestal_half_extents=self.config.pedestal_half_extents,
+            tray_center=self.config.tray_center,
+            tray_half_extents=self.config.tray_half_extents,
         )
         self.sensors = SensorManager(self.config.camera)
         self.tool_changer = ToolChanger(self.kinematics, self.config.grippers, world=self.world)

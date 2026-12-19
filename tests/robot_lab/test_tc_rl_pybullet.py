@@ -45,7 +45,7 @@ def test_tc_rl_32_pybullet_arm_loads_drives_and_renders():
         backend.command_fingers(config.hand.open_position_m)
         backend.step(24)
         assert backend.finger_contacts() >= 0
-        assert backend.object_height_near(0.005, 0.045) is not None
+        assert backend.object_height_near(-0.15, 0.103) is not None
 
         image = backend.render_frame()
         assert image.size == (config.camera.width, config.camera.height)

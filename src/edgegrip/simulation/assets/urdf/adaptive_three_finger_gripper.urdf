@@ -1,27 +1,64 @@
 <?xml version="1.0"?>
 <robot name="edgegrip_adaptive_three_finger">
-  <material name="gripper_dark"><color rgba="0.12 0.14 0.16 1"/></material>
-  <material name="finger_rubber"><color rgba="0.18 0.20 0.22 1"/></material>
+  <material name="gripper_dark"><color rgba="0.11 0.13 0.16 1"/></material>
+  <material name="gripper_gunmetal"><color rgba="0.22 0.26 0.31 1"/></material>
+  <material name="jaw_aluminium"><color rgba="0.64 0.68 0.73 1"/></material>
+  <material name="finger_rubber"><color rgba="0.08 0.09 0.11 1"/></material>
+  <material name="accent_orange"><color rgba="0.95 0.38 0.06 1"/></material>
+  <material name="sensor_teal"><color rgba="0.08 0.74 0.68 1"/></material>
+
   <link name="gripper_base">
     <inertial><mass value="0.45"/><origin xyz="0 0 0"/><inertia ixx="0.0005" ixy="0" ixz="0" iyy="0.0005" iyz="0" izz="0.0005"/></inertial>
-    <visual><geometry><cylinder radius="0.055" length="0.055"/></geometry><material name="gripper_dark"/></visual>
+    <!-- Quick-lock adapter flange -->
+    <visual><origin xyz="0 0 0.030"/><geometry><cylinder radius="0.032" length="0.012"/></geometry><material name="jaw_aluminium"/></visual>
+    <visual><origin xyz="0 0 0.025"/><geometry><cylinder radius="0.042" length="0.005"/></geometry><material name="accent_orange"/></visual>
+    <!-- Main cylindrical actuator hub & ribbed collars -->
+    <visual><geometry><cylinder radius="0.055" length="0.046"/></geometry><material name="gripper_dark"/></visual>
+    <visual><origin xyz="0 0 -0.022"/><geometry><cylinder radius="0.058" length="0.008"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="0 0 -0.009"/><geometry><cylinder radius="0.0565" length="0.004"/></geometry><material name="sensor_teal"/></visual>
+    <!-- Three radial knuckle yokes -->
+    <visual><origin xyz="0.045 0 -0.022"/><geometry><box size="0.026 0.028 0.014"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="-0.0225 0.039 -0.022" rpy="0 0 2.094395"/><geometry><box size="0.026 0.028 0.014"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="-0.0225 -0.039 -0.022" rpy="0 0 -2.094395"/><geometry><box size="0.026 0.028 0.014"/></geometry><material name="gripper_gunmetal"/></visual>
     <collision><geometry><cylinder radius="0.055" length="0.055"/></geometry></collision>
   </link>
+
   <link name="finger_1">
     <inertial><mass value="0.09"/><origin xyz="0 0 -0.05"/><inertia ixx="0.00008" ixy="0" ixz="0" iyy="0.00008" iyz="0" izz="0.00004"/></inertial>
-    <visual><origin xyz="0 0 -0.05"/><geometry><box size="0.022 0.022 0.10"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="0 0 -0.004" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.009" length="0.026"/></geometry><material name="accent_orange"/></visual>
+    <visual><origin xyz="0.003 0 -0.028"/><geometry><box size="0.014 0.018 0.048"/></geometry><material name="jaw_aluminium"/></visual>
+    <visual><origin xyz="-0.005 0 -0.032"/><geometry><box size="0.008 0.016 0.044"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="0.002 0 -0.054" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.009" length="0.022"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="-0.001 0 -0.076" rpy="0 -0.18 0"/><geometry><box size="0.012 0.015 0.044"/></geometry><material name="jaw_aluminium"/></visual>
+    <visual><origin xyz="-0.008 0 -0.076" rpy="0 -0.18 0"/><geometry><box size="0.007 0.014 0.042"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="-0.006 0 -0.098"/><geometry><sphere radius="0.010"/></geometry><material name="finger_rubber"/></visual>
     <collision><origin xyz="0 0 -0.05"/><geometry><box size="0.022 0.022 0.10"/></geometry></collision>
   </link>
+
   <link name="finger_2">
     <inertial><mass value="0.09"/><origin xyz="0 0 -0.05"/><inertia ixx="0.00008" ixy="0" ixz="0" iyy="0.00008" iyz="0" izz="0.00004"/></inertial>
-    <visual><origin xyz="0 0 -0.05"/><geometry><box size="0.022 0.022 0.10"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="0 0 -0.004" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.009" length="0.026"/></geometry><material name="accent_orange"/></visual>
+    <visual><origin xyz="0.003 0 -0.028"/><geometry><box size="0.014 0.018 0.048"/></geometry><material name="jaw_aluminium"/></visual>
+    <visual><origin xyz="-0.005 0 -0.032"/><geometry><box size="0.008 0.016 0.044"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="0.002 0 -0.054" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.009" length="0.022"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="-0.001 0 -0.076" rpy="0 -0.18 0"/><geometry><box size="0.012 0.015 0.044"/></geometry><material name="jaw_aluminium"/></visual>
+    <visual><origin xyz="-0.008 0 -0.076" rpy="0 -0.18 0"/><geometry><box size="0.007 0.014 0.042"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="-0.006 0 -0.098"/><geometry><sphere radius="0.010"/></geometry><material name="finger_rubber"/></visual>
     <collision><origin xyz="0 0 -0.05"/><geometry><box size="0.022 0.022 0.10"/></geometry></collision>
   </link>
+
   <link name="finger_3">
     <inertial><mass value="0.09"/><origin xyz="0 0 -0.05"/><inertia ixx="0.00008" ixy="0" ixz="0" iyy="0.00008" iyz="0" izz="0.00004"/></inertial>
-    <visual><origin xyz="0 0 -0.05"/><geometry><box size="0.022 0.022 0.10"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="0 0 -0.004" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.009" length="0.026"/></geometry><material name="accent_orange"/></visual>
+    <visual><origin xyz="0.003 0 -0.028"/><geometry><box size="0.014 0.018 0.048"/></geometry><material name="jaw_aluminium"/></visual>
+    <visual><origin xyz="-0.005 0 -0.032"/><geometry><box size="0.008 0.016 0.044"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="0.002 0 -0.054" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.009" length="0.022"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="-0.001 0 -0.076" rpy="0 -0.18 0"/><geometry><box size="0.012 0.015 0.044"/></geometry><material name="jaw_aluminium"/></visual>
+    <visual><origin xyz="-0.008 0 -0.076" rpy="0 -0.18 0"/><geometry><box size="0.007 0.014 0.042"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="-0.006 0 -0.098"/><geometry><sphere radius="0.010"/></geometry><material name="finger_rubber"/></visual>
     <collision><origin xyz="0 0 -0.05"/><geometry><box size="0.022 0.022 0.10"/></geometry></collision>
   </link>
+
   <joint name="finger_1_joint" type="revolute"><parent link="gripper_base"/><child link="finger_1"/><origin xyz="0.045 0 -0.015"/><axis xyz="0 1 0"/><limit lower="-0.65" upper="0.15" effort="15" velocity="1.0"/><dynamics damping="0.12"/></joint>
   <joint name="finger_2_joint" type="revolute"><parent link="gripper_base"/><child link="finger_2"/><origin xyz="-0.0225 0.039 -0.015" rpy="0 0 2.094395"/><axis xyz="0 1 0"/><limit lower="-0.65" upper="0.15" effort="15" velocity="1.0"/><dynamics damping="0.12"/></joint>
   <joint name="finger_3_joint" type="revolute"><parent link="gripper_base"/><child link="finger_3"/><origin xyz="-0.0225 -0.039 -0.015" rpy="0 0 -2.094395"/><axis xyz="0 1 0"/><limit lower="-0.65" upper="0.15" effort="15" velocity="1.0"/><dynamics damping="0.12"/></joint>

@@ -1,22 +1,77 @@
 <?xml version="1.0"?>
 <robot name="edgegrip_parallel_jaw">
-  <material name="gripper_dark"><color rgba="0.12 0.14 0.16 1"/></material>
-  <material name="finger_rubber"><color rgba="0.20 0.22 0.24 1"/></material>
+  <material name="gripper_dark"><color rgba="0.11 0.13 0.16 1"/></material>
+  <material name="gripper_gunmetal"><color rgba="0.22 0.26 0.31 1"/></material>
+  <material name="jaw_aluminium"><color rgba="0.64 0.68 0.73 1"/></material>
+  <material name="finger_rubber"><color rgba="0.08 0.09 0.11 1"/></material>
+  <material name="accent_orange"><color rgba="0.95 0.38 0.06 1"/></material>
+  <material name="sensor_teal"><color rgba="0.08 0.74 0.68 1"/></material>
+
+  <!-- Compact tabletop cobot proportions: mounted at flange x=+0.032 with
+       child z=+0.012 so fingertips sit ~0.091 m from tool_flange origin,
+       closely matching tool_tip_offset_m = 0.085 m. -->
   <link name="gripper_base">
     <inertial><mass value="0.35"/><origin xyz="0 0 0"/><inertia ixx="0.0004" ixy="0" ixz="0" iyy="0.0004" iyz="0" izz="0.0004"/></inertial>
-    <visual><geometry><box size="0.09 0.11 0.055"/></geometry><material name="gripper_dark"/></visual>
-    <collision><geometry><box size="0.09 0.11 0.055"/></geometry></collision>
+    <!-- Top ISO quick-change collar -->
+    <visual><origin xyz="0 0 0.013"/><geometry><cylinder radius="0.029" length="0.008"/></geometry><material name="jaw_aluminium"/></visual>
+    <visual><origin xyz="0 0 0.010"/><geometry><cylinder radius="0.031" length="0.003"/></geometry><material name="accent_orange"/></visual>
+    <!-- Main actuator body & side armor cheeks -->
+    <visual><geometry><box size="0.072 0.096 0.024"/></geometry><material name="gripper_dark"/></visual>
+    <visual><origin xyz="0.032 0 0"/><geometry><box size="0.012 0.090 0.019"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="-0.032 0 0"/><geometry><box size="0.012 0.090 0.019"/></geometry><material name="gripper_gunmetal"/></visual>
+    <!-- Side orange accent stripes & status LED -->
+    <visual><origin xyz="0.0385 0 0.005"/><geometry><box size="0.003 0.080 0.004"/></geometry><material name="accent_orange"/></visual>
+    <visual><origin xyz="-0.0385 0 0.005"/><geometry><box size="0.003 0.080 0.004"/></geometry><material name="accent_orange"/></visual>
+    <visual><origin xyz="0.0385 0 -0.004"/><geometry><cylinder radius="0.003" length="0.003"/></geometry><material name="sensor_teal"/></visual>
+    <!-- Pneumatic/data connector ports on side -->
+    <visual><origin xyz="0.040 0.024 -0.004" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.004" length="0.007"/></geometry><material name="jaw_aluminium"/></visual>
+    <visual><origin xyz="0.040 -0.024 -0.004" rpy="0 1.5707963 0"/><geometry><cylinder radius="0.004" length="0.007"/></geometry><material name="jaw_aluminium"/></visual>
+    <!-- Exposed twin steel linear guide rails -->
+    <visual><origin xyz="0.016 0 -0.012" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.004" length="0.092"/></geometry><material name="jaw_aluminium"/></visual>
+    <visual><origin xyz="-0.016 0 -0.012" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.004" length="0.092"/></geometry><material name="jaw_aluminium"/></visual>
+    <collision><geometry><box size="0.072 0.096 0.024"/></geometry></collision>
   </link>
+
   <link name="left_finger">
-    <inertial><mass value="0.10"/><origin xyz="0 0 -0.055"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.00005"/></inertial>
-    <visual><origin xyz="0 0 -0.055"/><geometry><box size="0.025 0.025 0.11"/></geometry><material name="finger_rubber"/></visual>
-    <collision><origin xyz="0 0 -0.055"/><geometry><box size="0.025 0.025 0.11"/></geometry></collision>
+    <inertial><mass value="0.10"/><origin xyz="0 0 -0.022"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.00005"/></inertial>
+    <!-- Rail carriage block -->
+    <visual><origin xyz="0 0.005 -0.003"/><geometry><box size="0.036 0.018 0.010"/></geometry><material name="gripper_gunmetal"/></visual>
+    <!-- Structural aluminum jaw blade -->
+    <visual><origin xyz="0 0.004 -0.022"/><geometry><box size="0.022 0.010 0.038"/></geometry><material name="jaw_aluminium"/></visual>
+    <!-- Stiffening outer spine rib -->
+    <visual><origin xyz="0 0.010 -0.018"/><geometry><box size="0.011 0.006 0.028"/></geometry><material name="gripper_dark"/></visual>
+    <!-- High-friction rubber grip pad on inner face (-Y side) -->
+    <visual><origin xyz="0 -0.003 -0.024"/><geometry><box size="0.022 0.007 0.034"/></geometry><material name="finger_rubber"/></visual>
+    <!-- Serration ribs on inner contact surface -->
+    <visual><origin xyz="0 -0.007 -0.016"/><geometry><box size="0.020 0.0025 0.0035"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="0 -0.007 -0.024"/><geometry><box size="0.020 0.0025 0.0035"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="0 -0.007 -0.032"/><geometry><box size="0.020 0.0025 0.0035"/></geometry><material name="gripper_gunmetal"/></visual>
+    <!-- Rounded fingertip cap & tactile sensor dot -->
+    <visual><origin xyz="0 0.000 -0.041"/><geometry><sphere radius="0.008"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="0 -0.0075 -0.036"/><geometry><box size="0.010 0.002 0.005"/></geometry><material name="sensor_teal"/></visual>
+    <collision><origin xyz="0 0 -0.022"/><geometry><box size="0.024 0.016 0.038"/></geometry></collision>
   </link>
+
   <link name="right_finger">
-    <inertial><mass value="0.10"/><origin xyz="0 0 -0.055"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.00005"/></inertial>
-    <visual><origin xyz="0 0 -0.055"/><geometry><box size="0.025 0.025 0.11"/></geometry><material name="finger_rubber"/></visual>
-    <collision><origin xyz="0 0 -0.055"/><geometry><box size="0.025 0.025 0.11"/></geometry></collision>
+    <inertial><mass value="0.10"/><origin xyz="0 0 -0.022"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.00005"/></inertial>
+    <!-- Rail carriage block -->
+    <visual><origin xyz="0 -0.005 -0.003"/><geometry><box size="0.036 0.018 0.010"/></geometry><material name="gripper_gunmetal"/></visual>
+    <!-- Structural aluminum jaw blade -->
+    <visual><origin xyz="0 -0.004 -0.022"/><geometry><box size="0.022 0.010 0.038"/></geometry><material name="jaw_aluminium"/></visual>
+    <!-- Stiffening outer spine rib -->
+    <visual><origin xyz="0 -0.010 -0.018"/><geometry><box size="0.011 0.006 0.028"/></geometry><material name="gripper_dark"/></visual>
+    <!-- High-friction rubber grip pad on inner face (+Y side) -->
+    <visual><origin xyz="0 0.003 -0.024"/><geometry><box size="0.022 0.007 0.034"/></geometry><material name="finger_rubber"/></visual>
+    <!-- Serration ribs on inner contact surface -->
+    <visual><origin xyz="0 0.007 -0.016"/><geometry><box size="0.020 0.0025 0.0035"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="0 0.007 -0.024"/><geometry><box size="0.020 0.0025 0.0035"/></geometry><material name="gripper_gunmetal"/></visual>
+    <visual><origin xyz="0 0.007 -0.032"/><geometry><box size="0.020 0.0025 0.0035"/></geometry><material name="gripper_gunmetal"/></visual>
+    <!-- Rounded fingertip cap & tactile sensor dot -->
+    <visual><origin xyz="0 0.000 -0.041"/><geometry><sphere radius="0.008"/></geometry><material name="finger_rubber"/></visual>
+    <visual><origin xyz="0 0.0075 -0.036"/><geometry><box size="0.010 0.002 0.005"/></geometry><material name="sensor_teal"/></visual>
+    <collision><origin xyz="0 0 -0.022"/><geometry><box size="0.024 0.016 0.038"/></geometry></collision>
   </link>
-  <joint name="left_jaw_joint" type="prismatic"><parent link="gripper_base"/><child link="left_finger"/><origin xyz="0 0.0125 -0.025"/><axis xyz="0 1 0"/><limit lower="0.0" upper="0.045" effort="40" velocity="0.08"/><dynamics damping="0.2"/></joint>
-  <joint name="right_jaw_joint" type="prismatic"><parent link="gripper_base"/><child link="right_finger"/><origin xyz="0 -0.0125 -0.025"/><axis xyz="0 1 0"/><limit lower="-0.045" upper="0.0" effort="40" velocity="0.08"/><dynamics damping="0.2"/></joint>
+
+  <joint name="left_jaw_joint" type="prismatic"><parent link="gripper_base"/><child link="left_finger"/><origin xyz="0 0.010 -0.010"/><axis xyz="0 1 0"/><limit lower="0.0" upper="0.045" effort="60" velocity="0.12"/><dynamics damping="0.2"/></joint>
+  <joint name="right_jaw_joint" type="prismatic"><parent link="gripper_base"/><child link="right_finger"/><origin xyz="0 -0.010 -0.010"/><axis xyz="0 1 0"/><limit lower="-0.045" upper="0.0" effort="60" velocity="0.12"/><dynamics damping="0.2"/></joint>
 </robot>

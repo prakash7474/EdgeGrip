@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="dark light">
   <!--CSRF_META-->
   <title>EdgeGrip console</title>
   <link rel="stylesheet" href="/static/app.css">
@@ -25,11 +25,11 @@
       <span id="run-pill" class="pill" role="status">run: idle</span>
       <span id="readonly-pill" class="pill warn" hidden>read-only: writes disabled</span>
       <button id="auth-button" class="button ghost" type="button" hidden>Unlock token</button>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle light or dark theme">Theme</button>
       <span id="connection" class="connection" role="status">connecting…</span>
     </div>
   </header>
 
-  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle light or dark theme">Theme</button>
   <div class="shell">
     <nav class="sidebar" aria-label="Console sections">
       <h2 class="nav-title">Screens</h2>
@@ -423,17 +423,6 @@
             </div>
           </form>
         </dialog>
-
-        <dialog id="confirm-dialog" aria-labelledby="confirm-title">
-          <form method="dialog">
-            <h2 id="confirm-title">Confirm action</h2>
-            <p id="confirm-text"></p>
-            <div class="button-row">
-              <button id="confirm-yes" class="button danger" value="yes" type="submit">Confirm</button>
-              <button id="confirm-no" class="button" value="no" type="submit">Cancel</button>
-            </div>
-          </form>
-        </dialog>
       </section>
 
       <!-- ========================================================== MODELS -->
@@ -670,16 +659,16 @@
         </section>
         <section class="panel">
           <div class="panel-head"><h3>Live controls</h3><span class="muted">moved here from Home</span></div>
-          <form id="run-form" class="run-form">
-            <label>Source <select id="run-source" name="source"><option value="camera">camera</option><option value="images">images (smoke test)</option></select></label>
-            <label>FPS <input id="run-fps" name="fps" type="number" min="0.1" max="30" step="0.1" value="2"></label>
-            <label>Deadline (ms) <input id="run-deadline" name="deadline_ms" type="number" min="100" max="60000" step="100" value="8000"></label>
-            <label>Duration (s) <input id="run-duration" name="duration" type="number" min="1" max="3600" step="1" value="60"></label>
-            <label>Camera index <input id="run-camera" name="camera" type="number" min="0" max="16" step="1" value="0"></label>
-            <label class="wide">Provider endpoints (one per line, must end in /predict) <textarea id="run-endpoints" name="endpoints" rows="2" placeholder="http://127.0.0.1:8001/predict"></textarea></label>
-            <div class="button-row wide"><button id="run-start" class="button primary" type="submit">Start run</button><button id="run-stop" class="button" type="button">Stop run</button></div>
+          <form id="runs-run-form" class="run-form">
+            <label>Source <select id="runs-run-source" name="source"><option value="camera">camera</option><option value="images">images (smoke test)</option></select></label>
+            <label>FPS <input id="runs-run-fps" name="fps" type="number" min="0.1" max="30" step="0.1" value="2"></label>
+            <label>Deadline (ms) <input id="runs-run-deadline" name="deadline_ms" type="number" min="100" max="60000" step="100" value="8000"></label>
+            <label>Duration (s) <input id="runs-run-duration" name="duration" type="number" min="1" max="3600" step="1" value="60"></label>
+            <label>Camera index <input id="runs-run-camera" name="camera" type="number" min="0" max="16" step="1" value="0"></label>
+            <label class="wide">Provider endpoints (one per line, must end in /predict) <textarea id="runs-run-endpoints" name="endpoints" rows="2" placeholder="http://127.0.0.1:8001/predict"></textarea></label>
+            <div class="button-row wide"><button id="runs-run-start" class="button primary" type="submit" data-write="true">Start run</button><button id="runs-run-stop" class="button" type="button" data-write="true">Stop run</button></div>
           </form>
-          <p id="control-message" class="control-message" role="status" aria-live="polite"></p>
+          <p id="runs-control-message" class="control-message" role="status" aria-live="polite"></p>
         </section>
       </section>
 
@@ -899,11 +888,30 @@
 
           <section class="panel lab-center" aria-labelledby="rl-view-title">
             <div class="panel-head"><h3 id="rl-view-title">Simulated scene</h3><span id="rl-frame-source" class="muted">rendered camera</span></div>
-            <div class="lab-frame">
+            <div class="camera-toolbar">
+              <div class="button-row camera-presets" role="group" aria-label="Camera view">
+                <button class="button camera-view active" type="button" data-view="overview">Overview</button>
+                <button class="button camera-view" type="button" data-view="top-down">Top-down</button>
+                <button class="button camera-view" type="button" data-view="side">Side</button>
+                <button class="button camera-view" type="button" data-view="follow">Follow gripper</button>
+              </div>
+              <div class="camera-controls">
+                <label class="lab-check"><input id="rl-overlay-toggle" type="checkbox" checked> Overlay</label>
+                <label class="camera-zoom">Zoom <input id="rl-zoom" type="range" min="0.6" max="2.4" step="0.05" value="1"></label>
+                <span id="rl-view-readout" class="muted">Overview · zoom 1.00×</span>
+                <button id="rl-orbit-reset" class="button ghost" type="button">Reset view</button>
+              </div>
+            </div>
+            <div class="lab-frame" id="rl-frame-wrap">
               <img id="rl-frame" alt="Simulated robot camera view with detected tool boxes and the planned grasp">
               <svg id="rl-overlay" class="lab-overlay" viewBox="0 0 640 480" preserveAspectRatio="none" aria-hidden="true"></svg>
             </div>
+            <p class="source-line">Drag the scene to orbit. View, zoom and orbit changes render on demand.</p>
             <p id="rl-frame-note" class="source-line">Mock render: geometry only, not a physics image. Ground-truth poses are evaluation-only.</p>
+            <div class="button-row pose-row">
+              <button id="rl-pose-home" class="button" type="button" data-write="true">Home pose</button>
+              <button id="rl-pose-ready" class="button" type="button" data-write="true">Ready pose</button>
+            </div>
             <form id="rl-instruction-form" class="lab-instruction">
               <label class="lab-field wide">Operator instruction
                 <input id="rl-instruction" type="text" maxlength="200" value="Pick the screwdriver." autocomplete="off">
@@ -940,6 +948,30 @@
           </aside>
         </div>
 
+        <section class="panel lab-local" aria-labelledby="rl-local-title">
+          <div class="panel-head">
+            <h3 id="rl-local-title">Local perception &amp; model control</h3>
+            <div class="local-pills">
+              <span id="rl-local-llm-pill" class="pill">LLM: checking…</span>
+              <span id="rl-local-cache-pill" class="pill">cache: 0% hit</span>
+              <span id="rl-local-tier-pill" class="pill">T1:0 · T2:0 · T3:0</span>
+            </div>
+          </div>
+          <form id="rl-local-form" class="local-form">
+            <label class="lab-field wide">Local command (3-tier: T1 fast rules → T2 tree check → T3 local LLM)
+              <input id="rl-local-input" type="text" maxlength="200" autocomplete="off" placeholder="e.g. ready pose · open gripper · scan · pick the screwdriver">
+            </label>
+            <button id="rl-local-run" class="button primary" type="submit" data-write="true">Run local command</button>
+            <button id="rl-local-clear-cache" class="button ghost" type="button" data-write="true">Clear cache</button>
+          </form>
+          <div class="local-options">
+            <label class="lab-check"><input id="rl-local-execute" type="checkbox"> Execute if mode allows</label>
+            <label class="lab-check"><input id="rl-local-force-perceive" type="checkbox"> Force fresh scan</label>
+            <span id="rl-local-meta" class="muted">loopback-only · no cloud API calls</span>
+          </div>
+          <p id="rl-local-message" class="control-message" role="status" aria-live="polite"></p>
+        </section>
+
         <section class="panel lab-bottom" aria-labelledby="rl-history-title">
           <div class="panel-head"><h3 id="rl-history-title">Task timeline</h3><span id="rl-task-state" class="muted">no task</span></div>
           <div class="lab-bottom-grid">
@@ -962,6 +994,17 @@
       <div id="toast-container" class="toast-container" aria-live="polite"></div>
     </main>
   </div>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title">Confirm action</h2>
+      <p id="confirm-text"></p>
+      <div class="button-row">
+        <button id="confirm-yes" class="button danger" value="yes" type="submit">Confirm</button>
+        <button id="confirm-no" class="button" value="no" type="submit">Cancel</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="auth-dialog" aria-labelledby="auth-title">
     <form method="dialog" id="auth-form">

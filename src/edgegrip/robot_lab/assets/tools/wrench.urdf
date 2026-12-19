@@ -1,50 +1,50 @@
 <robot name="edgegrip_tool_wrench">
-  <material name="tool_9ea8b2">
-    <color rgba="0.62 0.66 0.7 1" />
+  <material name="tool_194293">
+    <color rgba="0.1 0.26 0.58 1" />
   </material>
   <link name="body">
     <inertial>
       <origin xyz="0 0 0" />
       <mass value="0.28" />
-      <inertia ixx="4.19067e-05" ixy="0" ixz="0" iyy="0.00113391" iyz="0" izz="0.00116667" />
+      <inertia ixx="2.84667e-05" ixy="0" ixz="0" iyy="0.000760573" iyz="0" izz="0.000779893" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <box size="0.17 0.022 0.01" />
+        <box size="0.14 0.018 0.009" />
       </geometry>
-      <material name="tool_9ea8b2" />
+      <material name="tool_194293" />
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <box size="0.17 0.022 0.01" />
+        <box size="0.14 0.018 0.009" />
       </geometry>
     </collision>
     <visual>
-      <origin xyz="0.098 0 0" rpy="0 0 0" />
+      <origin xyz="0.075 0 0" rpy="0 0 0" />
       <geometry>
-        <box size="0.04 0.038 0.014" />
+        <box size="0.032 0.032 0.014" />
       </geometry>
-      <material name="tool_9ea8b2" />
+      <material name="tool_194293" />
     </visual>
     <collision>
-      <origin xyz="0.098 0 0" rpy="0 0 0" />
+      <origin xyz="0.075 0 0" rpy="0 0 0" />
       <geometry>
-        <box size="0.04 0.038 0.014" />
+        <box size="0.032 0.032 0.014" />
       </geometry>
     </collision>
     <visual>
-      <origin xyz="-0.098 0 0" rpy="0 0 0" />
+      <origin xyz="-0.075 0 0" rpy="0 0 0" />
       <geometry>
-        <box size="0.032 0.03 0.012" />
+        <box size="0.028 0.028 0.012" />
       </geometry>
-      <material name="tool_9ea8b2" />
+      <material name="tool_194293" />
     </visual>
     <collision>
-      <origin xyz="-0.098 0 0" rpy="0 0 0" />
+      <origin xyz="-0.075 0 0" rpy="0 0 0" />
       <geometry>
-        <box size="0.032 0.03 0.012" />
+        <box size="0.028 0.028 0.012" />
       </geometry>
     </collision>
   </link>

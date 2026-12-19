@@ -8,12 +8,20 @@ duplicate executions are refused while ``stop``/``pause`` stay responsive.
 from __future__ import annotations
 
 import io
+import math
 import threading
 import time
 from dataclasses import dataclass, field
 
 from .backend import BackendUnavailable, pybullet_available
 from .calibration import TableCalibration, pinhole_homography
+from .cameras import (
+    DEFAULT_VIEW,
+    CameraParams,
+    camera_for_view,
+    camera_views_payload,
+    normalize_view_name,
+)
 from .config import LabConfig, load_lab_config
 from .grasp.planner import GraspPlanner
 from .inventory import SceneInventory
@@ -28,7 +36,7 @@ from .perception import (
     PerceptionUnavailable,
     build_perception,
 )
-from .pybullet_backend import PyBulletBackend
+from .pybullet_backend import RENDER_HEIGHT, RENDER_WIDTH, PyBulletBackend
 from .safety import ExecutionInterrupted, SafetyController, SafetyViolation
 from .target_selector import (
     SELECTION_AMBIGUOUS,
@@ -37,6 +45,7 @@ from .target_selector import (
     TargetSelector,
 )
 from .tasks import FAILURE_STATES, TaskStore, fail_task
+from .tools import TOOL_COLORS, class_color
 from .types import (
     AutonomyMode,
     PerceptionSource,
@@ -128,18 +137,36 @@ class RobotLabEngine:
         self.inventory = SceneInventory(self.config, self.calibration)
         self.tasks = TaskStore()
         self.selector = TargetSelector(self.config)
-        self.perception = perception or build_perception(
+        raw_perception = perception or build_perception(
             self.config,
             self.calibration,
             detector=detector,
             scripted=scripted_detections,
         )
+        from edgegrip.local_control import (
+            FrameGatedPerception,
+            LocalCommandRouter,
+            load_local_control_config,
+        )
+
+        self.local_config = load_local_control_config()
+        if isinstance(raw_perception, FrameGatedPerception):
+            self.perception = raw_perception
+        else:
+            self.perception = FrameGatedPerception(
+                raw_perception,
+                diff_threshold=self.local_config.perception_diff_threshold,
+                max_age_s=self.local_config.perception_max_age_s,
+                min_confidence=self.local_config.perception_min_confidence,
+            )
+        self.local_control = LocalCommandRouter(self, config=self.local_config)
         self.metrics = LabMetrics()
         self.last_perception: PerceptionResult | None = None
         self.last_frame_at: str | None = None
         self._lock = threading.RLock()
         self._motion_lock = threading.Lock()
-        self._frame_cache: tuple[float, bytes, int, int] | None = None
+        self._frame_cache: tuple[float, bytes, int, int, tuple] | None = None
+        self._view = CameraParams(view=DEFAULT_VIEW)
         self._warnings: list[str] = []
         if self.backend_error:
             self._warnings.append(self.backend_error)
@@ -179,8 +206,17 @@ class RobotLabEngine:
 
     # -------------------------------------------------------------- perception
     def _render_image_locked(self):
+        """Render the fixed top-down perception view.
+
+        Detection boxes and the table calibration use the top-down camera; the
+        human dashboard can select other views without changing perception.
+        """
+
         self._ensure_backend_connected()
-        return self.backend.render_frame()
+        try:
+            return self.backend.render_frame("top-down")
+        except TypeError:
+            return self.backend.render_frame()
 
     def _ensure_backend_connected(self) -> None:
         try:
@@ -192,7 +228,8 @@ class RobotLabEngine:
 
     def _infer_locked(self, image=None) -> PerceptionResult:
         resolved_image = image
-        if resolved_image is None and isinstance(self.perception, GroundingDinoPerception):
+        inner = getattr(self.perception, "adapter", self.perception)
+        if resolved_image is None and isinstance(inner, GroundingDinoPerception):
             resolved_image = self._render_image_locked()
         result = self.perception.detect(resolved_image)
         tracking_started = time.perf_counter()
@@ -232,6 +269,7 @@ class RobotLabEngine:
         backend_status["requested"] = self.config.backend_preference
         backend_status["error"] = self.backend_error or None
         objects = self.inventory.summary()
+        joint_states = self._joint_states()
         return {
             "available": self.config.enabled,
             "simulation_only": True,
@@ -251,12 +289,12 @@ class RobotLabEngine:
                 "joint_names": list(self.config.arm.joint_names),
                 "joint_positions": [round(value, 5) for value in joints],
                 "joint_positions_deg": [
-                    round(value * 57.29577951308232, 2) for value in joints
+                    round(math.degrees(value), 2) for value in joints
                 ],
-                "joint_states": self._joint_states(),
+                "joint_states": joint_states,
                 "joint_limits": [list(limit) for limit in self.config.arm.joint_limits],
                 "joint_limits_deg": [
-                    [round(low * 57.29577951308232, 1), round(high * 57.29577951308232, 1)]
+                    [round(math.degrees(low), 1), round(math.degrees(high), 1)]
                     for low, high in self.config.arm.joint_limits
                 ],
                 "joint_velocity_limits": list(self.config.arm.joint_velocity_limits),
@@ -276,13 +314,20 @@ class RobotLabEngine:
                 "events": list(self.safety.events[-10:]),
                 "metrics": self.metrics.summary(),
                 "joint_effort": [
-                    state.get("applied_torque", 0.0) for state in self._joint_states()
+                    state.get("applied_torque", 0.0) for state in joint_states
                 ],
             },
             "workspace": self.config.workspace.to_dict(),
             "camera": {
                 **self.config.camera.to_dict(),
                 "calibration": self.calibration.to_dict(),
+                "views": camera_views_payload(self.config),
+                "active": self._view.to_dict(),
+                "render_size": [RENDER_WIDTH, RENDER_HEIGHT],
+                "output_size": [
+                    self.config.camera.width,
+                    self.config.camera.height,
+                ],
             },
             "inventory": objects,
             "tasks": {
@@ -298,8 +343,21 @@ class RobotLabEngine:
             },
         }
 
-    def scene(self) -> dict:
+    def scene(
+        self,
+        *,
+        view: str | None = None,
+        zoom: float | None = None,
+        orbit_yaw_deg: float | None = None,
+        orbit_pitch_deg: float | None = None,
+    ) -> dict:
         with self._lock:
+            params = self._resolve_view(
+                view=view,
+                zoom=zoom,
+                orbit_yaw_deg=orbit_yaw_deg,
+                orbit_pitch_deg=orbit_pitch_deg,
+            )
             evaluation = None
             try:
                 evaluation = self.backend.scene()
@@ -310,6 +368,7 @@ class RobotLabEngine:
                     "error": str(exc),
                     "evaluation_only": True,
                 }
+            pose = self._camera_locked(params)
             return {
                 "inventory": self.inventory.snapshot().to_dict(),
                 "evaluation": evaluation,
@@ -317,40 +376,225 @@ class RobotLabEngine:
                     "inventory": self.perception_label,
                     "evaluation": "SIMULATOR GROUND TRUTH - EVALUATION ONLY",
                 },
-                "overlay": self.overlay(),
+                "overlay": self.overlay(params=params, camera_pose=pose),
+                "view": params.to_dict(),
+                "camera": {
+                    **pose.to_dict(),
+                    "view_matrix": pose.view_matrix(),
+                    "projection_matrix": pose.projection_matrix(),
+                },
                 "safety": self.safety.status(),
             }
 
-    def overlay(self) -> dict:
-        """Image-space helpers for the dashboard overlay (no ground truth)."""
+    def _resolve_view(
+        self,
+        *,
+        view: str | None = None,
+        zoom: float | None = None,
+        orbit_yaw_deg: float | None = None,
+        orbit_pitch_deg: float | None = None,
+    ) -> CameraParams:
+        if any(
+            value is not None
+            for value in (view, zoom, orbit_yaw_deg, orbit_pitch_deg)
+        ):
+            new_view = (
+                normalize_view_name(view) if view is not None else self._view.view
+            )
+            new_zoom = self._view.zoom if zoom is None else max(0.25, min(4.0, float(zoom)))
+            new_yaw = (
+                self._view.orbit_yaw_deg
+                if orbit_yaw_deg is None
+                else float(orbit_yaw_deg)
+            )
+            new_pitch = (
+                self._view.orbit_pitch_deg
+                if orbit_pitch_deg is None
+                else max(-75.0, min(75.0, float(orbit_pitch_deg)))
+            )
+            params = CameraParams(new_view, new_zoom, new_yaw, new_pitch)
+            if params != self._view:
+                self._view = params
+                self._frame_cache = None
+        return self._view
 
+    def view_state(self) -> dict:
+        return self._view.to_dict()
+
+    def _camera_locked(self, params: CameraParams | None = None):
+        resolved = params or self._view
+        joints = None
+        try:
+            joints = tuple(float(v) for v in self.backend.get_joint_positions())
+        except Exception:
+            joints = None
+        camera_fn = getattr(self.backend, "camera", None)
+        if callable(camera_fn):
+            try:
+                return camera_fn(
+                    resolved.view,
+                    zoom=resolved.zoom,
+                    orbit_yaw_deg=resolved.orbit_yaw_deg,
+                    orbit_pitch_deg=resolved.orbit_pitch_deg,
+                )
+            except Exception:
+                pass
+        return camera_for_view(
+            self.config,
+            resolved.view,
+            joints=joints,
+            zoom=resolved.zoom,
+            orbit_yaw_deg=resolved.orbit_yaw_deg,
+            orbit_pitch_deg=resolved.orbit_pitch_deg,
+        )
+
+    @staticmethod
+    def _iou_box(a: dict, b: dict) -> float:
+        x1 = max(float(a["x1"]), float(b["x1"]))
+        y1 = max(float(a["y1"]), float(b["y1"]))
+        x2 = min(float(a["x2"]), float(b["x2"]))
+        y2 = min(float(a["y2"]), float(b["y2"]))
+        inter = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+        if inter <= 0.0:
+            return 0.0
+        area_a = max(
+            1e-9,
+            (float(a["x2"]) - float(a["x1"])) * (float(a["y2"]) - float(a["y1"])),
+        )
+        area_b = max(
+            1e-9,
+            (float(b["x2"]) - float(b["x1"])) * (float(b["y2"]) - float(b["y1"])),
+        )
+        return inter / max(1e-9, area_a + area_b - inter)
+
+    def _projected_object_box(self, obj, pose, params: CameraParams) -> dict | None:
+        if params.is_perception_view:
+            return dict(obj.box.to_dict())
+        try:
+            geometry = self.grasp_planner.geometry_for(
+                obj.box, self.calibration, label=obj.label,
+            )
+            half_l = geometry.length_m / 2.0
+            half_w = geometry.width_m / 2.0
+            yaw = float(geometry.yaw_rad)
+            c, s = math.cos(yaw), math.sin(yaw)
+            corners = []
+            for z in (
+                self.config.table_top_z + 0.001,
+                self.config.table_top_z + max(0.01, geometry.height_m),
+            ):
+                for dx, dy in (
+                    (-half_l, -half_w), (half_l, -half_w),
+                    (half_l, half_w), (-half_l, half_w),
+                ):
+                    wx = geometry.center_x + dx * c - dy * s
+                    wy = geometry.center_y + dx * s + dy * c
+                    projected = pose.project((wx, wy, z))
+                    if projected is not None:
+                        corners.append(projected[:2])
+            if not corners:
+                return None
+            xs = [p[0] for p in corners]
+            ys = [p[1] for p in corners]
+            return {
+                "x1": round(min(xs), 2),
+                "y1": round(min(ys), 2),
+                "x2": round(max(xs), 2),
+                "y2": round(max(ys), 2),
+            }
+        except Exception:
+            return None
+
+    def _merge_duplicate_boxes(
+        self, raw_boxes: list[dict]
+    ) -> tuple[list[dict], int]:
+        merged: list[dict] = []
+        duplicates = 0
+        for item in raw_boxes:
+            duplicate = next(
+                (
+                    kept for kept in merged
+                    if kept["label"].lower() == item["label"].lower()
+                    and self._iou_box(kept["box"], item["box"]) > 0.5
+                ),
+                None,
+            )
+            if duplicate is None:
+                merged.append(item)
+                continue
+            duplicates += 1
+            if item["confidence"] > duplicate["confidence"]:
+                duplicate.update(item)
+        return merged, duplicates
+
+    def _selected_task(self):
         task = self.tasks.active()
-        if task is None:
-            recent = self.tasks.recent(1)
-            task = recent[0] if recent else None
+        if task is not None:
+            return task
+        recent = self.tasks.recent(1)
+        return recent[0] if recent else None
+
+    def _add_grasp_markers(self, payload: dict, pose, task) -> None:
+        selected = task.grasp_plan.selected if task and task.grasp_plan else None
+        if selected is None:
+            return
+        base_z = self.config.table_top_z + 0.015
+        markers = {
+            "grasp_point_px": base_z,
+            "approach_point_px": base_z + self.config.approach_height_m / 2.0,
+            "lift_point_px": base_z + self.config.approach_height_m,
+        }
+        for key, z in markers.items():
+            projected = pose.project((selected.grasp_x, selected.grasp_y, z))
+            if projected is not None:
+                payload[key] = [round(projected[0], 2), round(projected[1], 2)]
+
+    def overlay(self, params: CameraParams | None = None, camera_pose=None) -> dict:
+        """Image-space helpers for the dashboard overlay (no ground truth).
+
+        Boxes are reprojected through the active camera view/projection
+        matrices so they stay aligned with the rendered silhouette in every
+        preset, zoom and orbit. Duplicate boxes on one object are merged and a
+        selected target is marked for a thicker outline.
+        """
+
+        resolved = params or self._view
+        pose = camera_pose or self._camera_locked(resolved)
+        task = self._selected_task()
+        selected_track = task.track_id if task else None
         payload = {
             "task_id": task.task_id if task else None,
-            "track_id": task.track_id if task else None,
+            "track_id": selected_track,
             "grasp_point_px": None,
             "approach_point_px": None,
             "lift_point_px": None,
+            "view": resolved.to_dict(),
+            "boxes": [],
+            "duplicates_merged": 0,
+            "class_colors": dict(TOOL_COLORS),
         }
-        selected = task.grasp_plan.selected if task and task.grasp_plan else None
-        if selected is not None:
-            try:
-                payload["grasp_point_px"] = list(self.calibration.table_point_to_image(
-                    selected.grasp_x, selected.grasp_y,
-                ))
-                approach = self.calibration.table_point_to_image(
-                    selected.grasp_x, selected.grasp_y,
-                )
-                lift = self.calibration.table_point_to_image(
-                    selected.grasp_x, selected.grasp_y,
-                )
-                payload["approach_point_px"] = [approach[0], approach[1]]
-                payload["lift_point_px"] = [lift[0], lift[1]]
-            except Exception:
-                payload["grasp_point_px"] = None
+        raw_boxes: list[dict] = []
+        for obj in self.inventory.snapshot().objects:
+            box = self._projected_object_box(obj, pose, resolved)
+            if box is None:
+                continue
+            raw_boxes.append({
+                "track_id": obj.track_id,
+                "object_id": obj.object_id,
+                "label": obj.label,
+                "confidence": round(float(obj.confidence), 4),
+                "color": class_color(obj.label),
+                "selected": bool(selected_track and obj.track_id == selected_track),
+                "box": box,
+                "x1": box["x1"],
+                "y1": box["y1"],
+                "x2": box["x2"],
+                "y2": box["y2"],
+            })
+        merged, duplicates = self._merge_duplicate_boxes(raw_boxes)
+        payload["boxes"] = merged
+        payload["duplicates_merged"] = duplicates
+        self._add_grasp_markers(payload, pose, task)
         return payload
 
     def objects(self) -> dict:
@@ -450,7 +694,11 @@ class RobotLabEngine:
                 raise ValueError("task has no selected object to plan for")
             obj = self.inventory.get(task.track_id)
             if obj is None:
-                fail_task(task, TaskState.NO_TARGET, "selected object is no longer in the inventory")
+                fail_task(
+                    task,
+                    TaskState.NO_TARGET,
+                    "selected object is no longer in the inventory",
+                )
                 return task
             if obj.state.value == "lost":
                 fail_task(task, TaskState.NO_TARGET, "selected object was lost from view")
@@ -578,6 +826,11 @@ class RobotLabEngine:
 
     # -------------------------------------------------------------- frame/cache
     def frame_meta(self) -> dict:
+        pose = None
+        try:
+            pose = self._camera_locked(self._view).to_dict()
+        except Exception:
+            pose = None
         return {
             "cached": self._frame_cache is not None,
             "captured_at": self.last_frame_at,
@@ -585,22 +838,74 @@ class RobotLabEngine:
             "height": self.config.camera.height,
             "endpoint": "/api/robot-lab/frame",
             "source": f"{self.backend_kind} camera",
+            "view": self._view.to_dict(),
+            "camera": pose,
+            "render_size": [RENDER_WIDTH, RENDER_HEIGHT],
+            "output_size": [self.config.camera.width, self.config.camera.height],
         }
 
-    def frame_jpeg(self) -> bytes:
-        now = time.monotonic()
-        if (
-            self._frame_cache is not None
-            and (now - self._frame_cache[0]) * 1000.0 <= self.config.frame_cache_ms
-        ):
-            return self._frame_cache[1]
-        with self._lock:
-            self._ensure_backend_connected()
+    def _capture_locked(self, params: CameraParams) -> dict:
+        self._ensure_backend_connected()
+        capture_fn = getattr(self.backend, "render_capture", None)
+        if callable(capture_fn):
+            try:
+                return capture_fn(
+                    params.view,
+                    zoom=params.zoom,
+                    orbit_yaw_deg=params.orbit_yaw_deg,
+                    orbit_pitch_deg=params.orbit_pitch_deg,
+                )
+            except TypeError:
+                pass
+        pose = self._camera_locked(params)
+        try:
+            image = self.backend.render_frame(params.view)
+        except TypeError:
             image = self.backend.render_frame()
+        return {
+            "image": image,
+            "camera": pose,
+            "view_matrix": pose.view_matrix(),
+            "projection_matrix": pose.projection_matrix(),
+            "view": params.view,
+            "render_size": (image.width, image.height),
+            "output_size": (image.width, image.height),
+        }
+
+    def frame_jpeg(
+        self,
+        *,
+        view: str | None = None,
+        zoom: float | None = None,
+        orbit_yaw_deg: float | None = None,
+        orbit_pitch_deg: float | None = None,
+    ) -> bytes:
+        now = time.monotonic()
+        with self._lock:
+            params = self._resolve_view(
+                view=view,
+                zoom=zoom,
+                orbit_yaw_deg=orbit_yaw_deg,
+                orbit_pitch_deg=orbit_pitch_deg,
+            )
+            key = (
+                params.view,
+                round(params.zoom, 4),
+                round(params.orbit_yaw_deg, 3),
+                round(params.orbit_pitch_deg, 3),
+            )
+            if (
+                self._frame_cache is not None
+                and self._frame_cache[4] == key
+                and (now - self._frame_cache[0]) * 1000.0 <= self.config.frame_cache_ms
+            ):
+                return self._frame_cache[1]
+            capture = self._capture_locked(params)
+            image = capture["image"]
             buffer = io.BytesIO()
             image.convert("RGB").save(buffer, format="JPEG", quality=82)
             payload = buffer.getvalue()
-            self._frame_cache = (now, payload, image.width, image.height)
+            self._frame_cache = (now, payload, image.width, image.height, key)
             self.last_frame_at = utc_now()
             return payload
 
@@ -680,6 +985,63 @@ class RobotLabEngine:
                 "safety": self.safety.status(),
             }
 
+    def set_pose(self, name: str) -> dict:
+        """Move the arm to a named pose (home or ready) immediately."""
+
+        poses = self.config.arm.named_poses
+        if name not in poses:
+            raise ValueError(
+                f"unknown pose {name!r}; choose one of {sorted(poses)}"
+            )
+        with self._lock:
+            if self.safety.estop:
+                raise SafetyViolation(
+                    f"emergency stop is latched: {self.safety.estop_reason}"
+                )
+            self._ensure_backend_connected()
+            setter = getattr(self.backend, "set_pose", None)
+            if callable(setter):
+                joints = tuple(float(v) for v in setter(name))
+            else:
+                joints = tuple(float(v) for v in poses[name])
+                self.backend.command_joints(joints)
+                step = getattr(self.backend, "step", None)
+                if callable(step) and getattr(self.backend, "physics", False):
+                    step(self.config.motion_samples_per_phase)
+            self._frame_cache = None
+            return {
+                "ok": True,
+                "pose": name,
+                "arm": {
+                    "joint_names": list(self.config.arm.joint_names),
+                    "joint_positions": [round(v, 5) for v in joints],
+                    "joint_positions_deg": [
+                        round(v * 57.29577951308232, 2) for v in joints
+                    ],
+                },
+                "tool": self._tool_status(),
+                "safety": self.safety.status(),
+            }
+
+    def capture(
+        self,
+        view: str = "top-down",
+        *,
+        zoom: float = 1.0,
+        orbit_yaw_deg: float = 0.0,
+        orbit_pitch_deg: float = 0.0,
+    ) -> dict:
+        """Render a capture with segmentation mask and active camera."""
+
+        with self._lock:
+            params = CameraParams(
+                normalize_view_name(view),
+                max(0.25, min(4.0, float(zoom))),
+                float(orbit_yaw_deg),
+                max(-75.0, min(75.0, float(orbit_pitch_deg))),
+            )
+            return self._capture_locked(params)
+
     def select_tool(self, tool_name: str) -> dict:
         """Attach one of the interchangeable grippers through the tool changer."""
 
@@ -732,7 +1094,8 @@ class RobotLabEngine:
             if not self.config.hand.min_opening_m <= opening <= self.config.hand.max_opening_m:
                 raise ValueError(
                     f"opening {opening:.4f} m outside "
-                    f"[{self.config.hand.min_opening_m:.4f}, {self.config.hand.max_opening_m:.4f}] m"
+                    f"[{self.config.hand.min_opening_m:.4f}, "
+                    f"{self.config.hand.max_opening_m:.4f}] m"
                 )
             self._ensure_backend_connected()
             self.backend.command_fingers(opening)
@@ -775,6 +1138,23 @@ class RobotLabEngine:
         with self._lock:
             resolved = self.safety.set_mode(mode)
             return {"ok": True, "mode": resolved.value, "safety": self.safety.status()}
+
+    def local_status(self, *, probe_llm: bool = True) -> dict:
+        return self.local_control.status(probe_llm=probe_llm)
+
+    def local_command(
+        self,
+        instruction: str,
+        *,
+        execute: bool = False,
+        force_perceive: bool = False,
+    ) -> dict:
+        return self.local_control.dispatch(
+            instruction, execute=execute, force_perceive=force_perceive
+        )
+
+    def clear_perception_cache(self) -> dict:
+        return self.local_control.clear_cache()
 
     def close(self) -> None:
         """Release the simulation backend; safe to call when already idle."""

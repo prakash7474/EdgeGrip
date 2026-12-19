@@ -13,10 +13,25 @@ import math
 from dataclasses import dataclass, field
 
 from .calibration import TableCalibration, pinhole_homography
+from .cameras import camera_for_view, normalize_view_name
 from .config import LabConfig, ToolPlacement, default_scene
 from .motion.kinematics import ArmKinematics
 from .tools import TOOL_CATALOG
 from .types import BackendKind, utc_now
+
+_BOX_FACES = (
+    ((0, 1, 3, 2), 0.80),
+    ((4, 5, 7, 6), 1.05),
+    ((0, 1, 5, 4), 0.92),
+    ((2, 3, 7, 6), 0.92),
+    ((0, 2, 6, 4), 0.86),
+    ((1, 3, 7, 5), 0.98),
+)
+_TOP_FACE = (((1, 3, 7, 5), 0.98),)
+_ARM_ORANGE = (238, 120, 24)
+_ARM_LIGHT = (232, 235, 239)
+_ARM_OUTLINE = (150, 154, 160)
+_GRIPPER_DARK = (32, 36, 42)
 
 
 @dataclass
@@ -118,7 +133,9 @@ class MockBackend:
             raise RuntimeError("attach a gripper before commanding it")
         self.finger_opening = float(opening_m)
         self.opening_m = float(opening_m)
-        self.command_log.append({"action": "fingers", "opening_m": self.finger_opening})
+        self.command_log.append(
+            {"action": "fingers", "opening_m": self.finger_opening}
+        )
         if self.finger_opening > self.config.hand.max_opening_m * 0.6:
             if self.contacts:
                 self._detach()
@@ -155,7 +172,11 @@ class MockBackend:
                 "opening_m": self.opening_m,
                 "max_opening_m": self.config.hand.max_opening_m,
                 "min_opening_m": self.config.hand.min_opening_m,
-                "finger_count": self.config.hand.finger_count if self.tool_name == "three_finger" else 2,
+                "finger_count": (
+                    self.config.hand.finger_count
+                    if self.tool_name == "three_finger"
+                    else 2
+                ),
                 "finger_contacts": self.contacts,
                 "grasp_valid": self.contacts > 0,
             },
@@ -174,7 +195,9 @@ class MockBackend:
                 "velocity": 0.0,
                 "applied_torque": 0.0,
             }
-            for index, (name, value) in enumerate(zip(self.config.arm.joint_names, self.joints))
+            for index, (name, value) in enumerate(
+                zip(self.config.arm.joint_names, self.joints)
+            )
         ]
 
     def _attempt_grasp(self) -> None:
@@ -232,46 +255,213 @@ class MockBackend:
         return nearest.z
 
     # --------------------------------------------------------------- rendering
-    def render_frame(self):
-        """Draw a simple labelled simulation frame with Pillow (no physics)."""
+    def camera(
+        self,
+        view: str = "overview",
+        *,
+        zoom: float = 1.0,
+        orbit_yaw_deg: float = 0.0,
+        orbit_pitch_deg: float = 0.0,
+    ):
+        return camera_for_view(
+            self.config,
+            normalize_view_name(view),
+            joints=self.joints,
+            zoom=zoom,
+            orbit_yaw_deg=orbit_yaw_deg,
+            orbit_pitch_deg=orbit_pitch_deg,
+        )
+
+    def set_pose(self, name: str) -> tuple[float, ...]:
+        poses = self.config.arm.named_poses
+        if name not in poses:
+            raise ValueError(
+                f"unknown pose {name!r}; choose one of {sorted(poses)}"
+            )
+        self.command_joints(tuple(poses[name]))
+        return self.joints
+
+    @staticmethod
+    def _shade(color: tuple[int, int, int], factor: float) -> tuple[int, int, int]:
+        return tuple(max(0, min(255, int(channel * factor))) for channel in color)
+
+    def _draw_box(
+        self,
+        draw,
+        pose,
+        center: tuple[float, float, float],
+        half: tuple[float, float, float],
+        color: tuple[int, int, int],
+    ) -> None:
+        cx, cy, cz = center
+        hx, hy, hz = half
+        corners = [
+            (cx + sx * hx, cy + sy * hy, cz + sz * hz)
+            for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)
+        ]
+        top_only = abs(float(pose.forward[2])) > 0.9
+        faces = _TOP_FACE if top_only else _BOX_FACES
+        projected = []
+        for face, shade in faces:
+            points = [pose.project(corners[index]) for index in face]
+            if any(point is None for point in points):
+                continue
+            depth = sum(point[2] for point in points) / len(points)
+            screen = [(point[0], point[1]) for point in points]
+            projected.append((depth, shade, screen))
+        projected.sort(key=lambda item: item[0], reverse=True)
+        for _, shade, screen in projected:
+            fill = self._shade(color, shade)
+            outline = self._shade(color, 0.75)
+            draw.polygon(screen, fill=fill, outline=outline)
+
+    def _draw_workcell(self, draw, pose) -> None:
+        top = self.config.table_top_z
+        table_hx, table_hy = self.config.table_half_extents
+        self._draw_box(
+            draw, pose,
+            (0.0, 0.0, top - 0.015), (table_hx, table_hy, 0.015),
+            (178, 182, 188),
+        )
+        tray_x, tray_y = self.config.tray_center
+        tray_hx, tray_hy = self.config.tray_half_extents
+        self._draw_box(
+            draw, pose,
+            (tray_x, tray_y, top + 0.001), (tray_hx, tray_hy, 0.003),
+            (198, 201, 206),
+        )
+        ped_x, ped_y = self.config.pedestal_center
+        ped_hx, ped_hy = self.config.pedestal_half_extents
+        column_h = top - 0.03
+        self._draw_box(
+            draw, pose,
+            (ped_x, ped_y, column_h / 2.0),
+            (max(0.04, ped_hx - 0.03), max(0.04, ped_hy - 0.03), column_h / 2.0),
+            (86, 92, 100),
+        )
+        self._draw_box(
+            draw, pose,
+            (ped_x, ped_y, top - 0.015), (ped_hx, ped_hy, 0.015),
+            (100, 106, 114),
+        )
+        for obstacle in self.config.obstacles:
+            self._draw_box(
+                draw, pose,
+                (obstacle.x, obstacle.y, obstacle.z_center),
+                (obstacle.half_x, obstacle.half_y, obstacle.half_z),
+                (92, 98, 108),
+            )
+
+    def _draw_tool(self, draw, pose, item: MockObject) -> None:
+        spec = TOOL_CATALOG[item.name]
+        top = self.config.table_top_z
+        cos, sin = math.cos(item.yaw_rad), math.sin(item.yaw_rad)
+        for part in spec.parts:
+            px, py, pz = part.origin
+            ox = item.x + px * cos - py * sin
+            oy = item.y + px * sin + py * cos
+            oz = top + spec.height_m * 0.5 + pz
+            part_color = tuple(int(channel * 255) for channel in part.color[:3])
+            if part.kind == "box":
+                sx, sy, sz = part.size
+                half = (
+                    max(sx, 0.006) / 2.0,
+                    max(sy, 0.006) / 2.0,
+                    max(sz, 0.006) / 2.0,
+                )
+                self._draw_box(draw, pose, (ox, oy, oz), half, part_color)
+            elif part.kind == "cylinder":
+                radius = max(0.008, float(part.size[0]))
+                length = max(0.02, float(part.size[1]))
+                half = (
+                    (length / 2.0, radius, radius)
+                    if abs(part.rpy[1]) > 0.5
+                    else (radius, radius, length / 2.0)
+                )
+                self._draw_box(draw, pose, (ox, oy, oz), half, part_color)
+        if item.attached:
+            point = pose.project((item.x, item.y, top + item.height_m + 0.02))
+            if point is not None:
+                draw.ellipse(
+                    (point[0] - 5, point[1] - 5, point[0] + 5, point[1] + 5),
+                    fill=(110, 230, 160),
+                )
+
+    def _draw_arm(self, draw, pose) -> None:
+        focal = pose.focal_px
+        segments = list(self.kinematics.link_segments(self.joints))
+        for name, start, end in segments:
+            p0 = pose.project(start)
+            p1 = pose.project(end)
+            if p0 is None or p1 is None:
+                continue
+            depth = max(0.2, (p0[2] + p1[2]) / 2.0)
+            thickness = 0.045 if name == "hand" else 0.052
+            line_width = max(4, int(focal * thickness / depth))
+            draw.line(
+                [(p0[0], p0[1]), (p1[0], p1[1])],
+                fill=_ARM_OUTLINE, width=line_width + 4,
+            )
+            draw.line(
+                [(p0[0], p0[1]), (p1[0], p1[1])],
+                fill=_ARM_LIGHT, width=line_width,
+            )
+            for point in (p0, p1):
+                radius = max(4, int(focal * 0.034 / max(0.2, point[2])))
+                draw.ellipse(
+                    (
+                        point[0] - radius, point[1] - radius,
+                        point[0] + radius, point[1] + radius,
+                    ),
+                    fill=_ARM_ORANGE,
+                )
+        hand = next((end for name, _, end in segments if name == "hand"), None)
+        if hand is not None:
+            projected_hand = pose.project(hand)
+            if projected_hand is not None:
+                radius = max(
+                    4, int(focal * 0.035 / max(0.2, projected_hand[2]))
+                )
+                draw.ellipse(
+                    (
+                        projected_hand[0] - radius,
+                        projected_hand[1] - radius,
+                        projected_hand[0] + radius,
+                        projected_hand[1] + radius,
+                    ),
+                    fill=_GRIPPER_DARK,
+                )
+
+    def render_frame(
+        self,
+        view: str = "overview",
+        *,
+        zoom: float = 1.0,
+        orbit_yaw_deg: float = 0.0,
+        orbit_pitch_deg: float = 0.0,
+    ):
+        """Draw a simple view-projected simulation frame with Pillow (no physics)."""
 
         from PIL import Image, ImageDraw
 
         width, height = self.config.camera.width, self.config.camera.height
-        image = Image.new("RGB", (width, height), (16, 24, 32))
+        pose = self.camera(
+            view,
+            zoom=zoom,
+            orbit_yaw_deg=orbit_yaw_deg,
+            orbit_pitch_deg=orbit_pitch_deg,
+        )
+        image = Image.new("RGB", (width, height), (166, 171, 178))
         draw = ImageDraw.Draw(image)
-        table = self.config.table_half_extents
-        corners_table = [
-            (-table[0], -table[1]), (table[0], -table[1]),
-            (table[0], table[1]), (-table[0], table[1]),
-        ]
-        corners_px = [self.calibration.table_point_to_image(x, y) for x, y in corners_table]
-        draw.polygon(corners_px, fill=(96, 70, 44), outline=(150, 120, 80))
-
+        self._draw_workcell(draw, pose)
         for item in self.objects:
-            spec = TOOL_CATALOG[item.name]
-            half_l, half_w = item.length_m / 2.0, item.width_m / 2.0
-            cos, sin = math.cos(item.yaw_rad), math.sin(item.yaw_rad)
-            local = [(-half_l, -half_w), (half_l, -half_w), (half_l, half_w), (-half_l, half_w)]
-            points = [
-                self.calibration.table_point_to_image(
-                    item.x + dx * cos - dy * sin, item.y + dx * sin + dy * cos
-                )
-                for dx, dy in local
-            ]
-            fill = tuple(int(channel * 255) for channel in spec.parts[0].color[:3]) if spec.parts else (150, 150, 150)
-            draw.polygon(points, fill=fill, outline=(230, 230, 230))
-            if item.attached:
-                draw.ellipse(
-                    (points[0][0] - 4, points[0][1] - 4, points[0][0] + 4, points[0][1] + 4),
-                    fill=(110, 230, 160),
-                )
-
-        for _, start, end in self.kinematics.link_segments(self.joints):
-            start_px = self.calibration.table_point_to_image(start[0], start[1])
-            end_px = self.calibration.table_point_to_image(end[0], end[1])
-            draw.line([start_px, end_px], fill=(150, 200, 240), width=6)
-        draw.text((10, 10), "MOCK SIMULATION - NOT A PHYSICS RESULT", fill=(255, 211, 77))
+            self._draw_tool(draw, pose, item)
+        self._draw_arm(draw, pose)
+        draw.text(
+            (10, 10),
+            "MOCK SIMULATION - NOT A PHYSICS RESULT",
+            fill=(44, 48, 56),
+        )
         return image
 
     @property

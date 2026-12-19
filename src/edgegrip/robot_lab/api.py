@@ -17,6 +17,7 @@ from .engine import RobotLabEngine, TaskConflict
 from .perception import PerceptionUnavailable
 from .safety import SafetyViolation
 
+
 class PerceptionRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -48,6 +49,12 @@ class JointCommandRequest(BaseModel):
     joints: list[float] = Field(..., min_length=6, max_length=6)
 
 
+class PoseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pose: Literal["home", "ready"]
+
+
 class ToolRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -59,6 +66,14 @@ class GripperRequest(BaseModel):
 
     action: Literal["open", "close"] | None = None
     opening_m: float | None = Field(None, ge=0.0, le=0.2)
+
+
+class LocalCommandRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    instruction: str = Field(..., min_length=1, max_length=200)
+    execute: bool = False
+    force_perceive: bool = False
 
 
 class TaskHistoryEvent(BaseModel):
@@ -119,12 +134,36 @@ def create_robot_lab_router(engine_provider: Callable[[], RobotLabEngine]) -> AP
         return engine().status()
 
     @router.get("/scene")
-    def scene() -> dict:
-        return engine().scene()
+    def scene(
+        view: str | None = Query(None),
+        zoom: float | None = Query(None, ge=0.25, le=4.0),
+        orbit_yaw: float | None = Query(None, ge=-180.0, le=180.0),
+        orbit_pitch: float | None = Query(None, ge=-75.0, le=75.0),
+    ) -> dict:
+        return _engine_call(
+            lambda: engine().scene(
+                view=view,
+                zoom=zoom,
+                orbit_yaw_deg=orbit_yaw,
+                orbit_pitch_deg=orbit_pitch,
+            )
+        )
 
     @router.get("/frame")
-    def frame() -> Response:
-        payload = _engine_call(lambda: engine().frame_jpeg())
+    def frame(
+        view: str | None = Query(None),
+        zoom: float | None = Query(None, ge=0.25, le=4.0),
+        orbit_yaw: float | None = Query(None, ge=-180.0, le=180.0),
+        orbit_pitch: float | None = Query(None, ge=-75.0, le=75.0),
+    ) -> Response:
+        payload = _engine_call(
+            lambda: engine().frame_jpeg(
+                view=view,
+                zoom=zoom,
+                orbit_yaw_deg=orbit_yaw,
+                orbit_pitch_deg=orbit_pitch,
+            )
+        )
         return Response(
             content=payload,
             media_type="image/jpeg",
@@ -166,6 +205,10 @@ def create_robot_lab_router(engine_provider: Callable[[], RobotLabEngine]) -> AP
     @router.post("/joints")
     def command_joints(body: JointCommandRequest) -> dict:
         return _engine_call(lambda: engine().set_joints(body.joints))
+
+    @router.post("/pose")
+    def set_pose(body: PoseRequest) -> dict:
+        return _engine_call(lambda: engine().set_pose(body.pose))
 
     @router.post("/tool")
     def attach_tool(body: ToolRequest) -> dict:
@@ -215,5 +258,23 @@ def create_robot_lab_router(engine_provider: Callable[[], RobotLabEngine]) -> AP
                 detail="AUTO_SIMULATION requires confirm=true; it still runs in simulation only",
             )
         return _engine_call(lambda: engine().set_mode(body.mode))
+
+    @router.get("/local/status")
+    def local_status(probe: bool = Query(True)) -> dict:
+        return _engine_call(lambda: engine().local_status(probe_llm=probe))
+
+    @router.post("/local/command")
+    def local_command(body: LocalCommandRequest) -> dict:
+        return _engine_call(
+            lambda: engine().local_command(
+                body.instruction,
+                execute=body.execute,
+                force_perceive=body.force_perceive,
+            )
+        )
+
+    @router.post("/local/cache/clear")
+    def local_cache_clear() -> dict:
+        return _engine_call(lambda: engine().clear_perception_cache())
 
     return router

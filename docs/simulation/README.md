@@ -10,8 +10,8 @@ EdgeGrip. It replaces the old `edgegrip_sim/` prototype, the `panda_sim/`
   (`assets/urdf/edgegrip_arm_v2.urdf`) with six revolute joints, separate
   visual and collision geometry, link masses, centres of mass, inertia tensors,
   joint limits, damping/friction, effort and velocity limits.
-- **Design targets**: 180 mm base, 350 mm upper arm, 300 mm forearm, 160 mm
-  wrist assembly, 810 mm nominal reach, 2 kg payload target (design target,
+- **Design targets**: 140 mm base, 240 mm upper arm, 200 mm forearm, 120 mm
+  wrist assembly, 560 mm nominal reach, 2 kg payload target (design target,
   not a physically validated rating).
 - **Grippers**: interchangeable parallel-jaw gripper
   (`parallel_jaw_gripper.urdf`) and adaptive three-finger gripper
@@ -25,8 +25,11 @@ EdgeGrip. It replaces the old `edgegrip_sim/` prototype, the `panda_sim/`
 - **Control and safety**: six-joint position control with feedback, trajectory
   controller, gripper controller, joint/velocity limits, validation and
   emergency stop latch.
-- **Sensors**: RGB camera, depth camera, calibration, world/camera/robot
-  transforms and a perception payload bridge.
+- **Sensors**: shared pinhole camera model (`sensors/cameras.py`), fixed
+  top-down RGB camera calibrated to the table, depth camera, world/camera/robot
+  transforms and a perception payload bridge. Robot Lab adds overview, side and
+  follow-gripper preset views that reuse the same view/projection matrices for
+  rendering and overlay projection.
 - **Tasks**: pick and place planning and execution, task manager, telemetry
   events and metrics.
 - **Integration**: Robot Lab backend (`PyBulletBackend` wraps

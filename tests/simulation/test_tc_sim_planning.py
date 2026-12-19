@@ -50,7 +50,7 @@ def test_tc_sim_08_workcell_and_collision_checker():
     workcell = Workcell()
     summary = workcell.summary()
     assert summary["table_top_z"] == pytest.approx(0.75)
-    assert summary["table_half_extents"] == [0.45, 0.28]
+    assert summary["table_half_extents"] == [0.45, 0.30]
     obstacle_names = {item["name"] for item in summary["obstacles"]}
     assert {"back_rail", "divider"} <= obstacle_names
     registry = ObjectRegistry()
@@ -107,7 +107,7 @@ def test_tc_sim_09_pick_place_and_rrt_plans_are_valid():
     assert unreachable.status == "UNREACHABLE"
     assert unreachable.reasons
     rrt = RRTConnectPlanner(kinematics, checker)
-    goal = _topdown_joints(kinematics, 0.10, -0.08, 0.86)
+    goal = _topdown_joints(kinematics, 0.10, 0.05, 0.86)
     segment = rrt.plan(start, goal)
     assert segment.ok, segment.reasons
     assert segment.path[0] == pytest.approx(start)

@@ -110,6 +110,8 @@ class ForwardResult:
     def to_dict(self) -> dict:
         return {
             "joints": list(self.joints),
+            "position": self.flange_position,
+            "orientation": matrix_to_quaternion(self.flange[:3, :3]),
             "flange_position": self.flange_position,
             "flange_quaternion": matrix_to_quaternion(self.flange[:3, :3]),
             "tip_position": self.tip_position,

@@ -137,7 +137,7 @@ def test_tc_sim_03_forward_kinematics_is_consistent_with_flange_and_tip():
 # ------------------------------------------------------------------ TC-SIM-04
 def test_tc_sim_04_topdown_ik_reaches_workspace_and_rejects_unreachable():
     kinematics = _kinematics()
-    for x, y, z in ((0.15, 0.0, 0.80), (0.05, -0.10, 0.80)):
+    for x, y, z in ((0.15, 0.0, 0.80), (0.05, 0.10, 0.80)):
         result = solve_topdown_tip(kinematics, x, y, z)
         assert result.ok, result.reason
         assert result.status == "ok"

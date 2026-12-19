@@ -71,13 +71,33 @@ class ToolChanger:
         gripper = self._create_gripper(tool_name)
         if self.world is not None and getattr(self.world, "connected", False):
             body_id = gripper.load(self.world, flange_pos, orientation)
+            mount_quat = list(matrix_to_quaternion(_rotation_y(-math.pi / 2.0)))
             constraint = self.world.create_constraint(
                 self.arm_body_id,
                 self.flange_link_index,
                 body_id,
-                parentFrameOrientation=[0.0, 0.0, 0.0, 1.0],
+                parent_frame_position=(0.0195, 0.0, 0.0),
+                child_frame_position=(0.0, 0.0, 0.008),
+                parentFrameOrientation=mount_quat,
                 childFrameOrientation=[0.0, 0.0, 0.0, 1.0],
             )
+            # Disable self-collision between the arm links and the mounted gripper
+            # so the tool flange and gripper base do not fight each other.
+            p = getattr(self.world, "p", None)
+            client_id = getattr(self.world, "client_id", -1)
+            if p is not None and client_id >= 0:
+                arm_links = [-1, *range(p.getNumJoints(self.arm_body_id, physicsClientId=client_id))]
+                grip_links = [-1, *range(p.getNumJoints(body_id, physicsClientId=client_id))]
+                for arm_link in arm_links:
+                    for grip_link in grip_links:
+                        p.setCollisionFilterPair(
+                            self.arm_body_id,
+                            body_id,
+                            arm_link,
+                            grip_link,
+                            0,
+                            physicsClientId=client_id,
+                        )
             gripper.bind_arm(self.arm_body_id, constraint)
         else:
             gripper.state.attached = True

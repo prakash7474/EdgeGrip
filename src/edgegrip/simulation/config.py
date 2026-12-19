@@ -48,14 +48,20 @@ class PhysicsConfig:
 
 @dataclass(frozen=True)
 class CameraConfig:
-    """RGB-D workcell camera pose and intrinsics."""
+    """Fixed top-down perception camera calibrated to the table plane.
+
+    The camera is centred over the table at ``(0, 0, 0.75)`` and looks straight
+    down. It is the single source for the perception homography; the human
+    overview, side and follow-gripper cameras are separate preset views in
+    ``edgegrip.robot_lab.cameras``.
+    """
 
     width: int = 640
     height: int = 480
     fov_deg: float = 58.0
-    eye: tuple[float, float, float] = (0.06, -0.62, 1.34)
-    target: tuple[float, float, float] = (0.02, 0.0, 0.76)
-    up: tuple[float, float, float] = (0.0, 0.0, 1.0)
+    eye: tuple[float, float, float] = (0.0, 0.0, 1.36)
+    target: tuple[float, float, float] = (0.0, 0.0, 0.75)
+    up: tuple[float, float, float] = (0.0, 1.0, 0.0)
     table_plane_z: float = 0.75
     settle_steps: int = 24
     near_m: float = 0.05
@@ -68,6 +74,7 @@ class CameraConfig:
             "fov_deg": self.fov_deg,
             "eye": list(self.eye),
             "target": list(self.target),
+            "up": list(self.up),
             "table_plane_z": self.table_plane_z,
         }
 
@@ -173,8 +180,13 @@ class SimulationConfig:
     physics: PhysicsConfig = field(default_factory=PhysicsConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
     grippers: GripperConfig = field(default_factory=GripperConfig)
-    base_position: tuple[float, float, float] = (-0.30, -0.05, 0.75)
+    # Base sits on a pedestal at the back edge of the 0.90 x 0.60 m table.
+    base_position: tuple[float, float, float] = (0.0, 0.42, 0.75)
     table_top_z: float = 0.75
-    table_half_extents: tuple[float, float] = (0.45, 0.28)
+    table_half_extents: tuple[float, float] = (0.45, 0.30)
+    pedestal_center: tuple[float, float] = (0.0, 0.42)
+    pedestal_half_extents: tuple[float, float] = (0.09, 0.12)
+    tray_center: tuple[float, float] = (0.0, 0.11)
+    tray_half_extents: tuple[float, float] = (0.32, 0.19)
     tool_tip_offset_m: float = 0.085
     default_tool: str = "parallel"

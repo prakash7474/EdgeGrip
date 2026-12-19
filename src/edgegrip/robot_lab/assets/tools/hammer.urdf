@@ -1,40 +1,40 @@
 <robot name="edgegrip_tool_hammer">
-  <material name="tool_99683a">
-    <color rgba="0.6 0.41 0.23 1" />
+  <material name="tool_72441c">
+    <color rgba="0.45 0.27 0.11 1" />
   </material>
-  <material name="tool_23282d">
-    <color rgba="0.14 0.16 0.18 1" />
+  <material name="tool_191e26">
+    <color rgba="0.1 0.12 0.15 1" />
   </material>
   <link name="body">
     <inertial>
       <origin xyz="0 0 0" />
       <mass value="0.75" />
-      <inertia ixx="0.000976562" ixy="0" ixz="0" iyy="0.00570156" iyz="0" izz="0.006525" />
+      <inertia ixx="0.000620312" ixy="0" ixz="0" iyy="0.00365625" iyz="0" izz="0.00416406" />
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="0 1.5708 0" />
+      <origin xyz="-0.01 0 0" rpy="0 1.5708 0" />
       <geometry>
-        <cylinder radius="0.014" length="0.26" />
+        <cylinder radius="0.011" length="0.2" />
       </geometry>
-      <material name="tool_99683a" />
+      <material name="tool_72441c" />
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="0 1.5708 0" />
+      <origin xyz="-0.01 0 0" rpy="0 1.5708 0" />
       <geometry>
-        <cylinder radius="0.014" length="0.26" />
+        <cylinder radius="0.011" length="0.2" />
       </geometry>
     </collision>
     <visual>
-      <origin xyz="0.135 0 0" rpy="0 0 0" />
+      <origin xyz="0.098 0 0" rpy="0 0 0" />
       <geometry>
-        <box size="0.055 0.12 0.035" />
+        <box size="0.045 0.095 0.03" />
       </geometry>
-      <material name="tool_23282d" />
+      <material name="tool_191e26" />
     </visual>
     <collision>
-      <origin xyz="0.135 0 0" rpy="0 0 0" />
+      <origin xyz="0.098 0 0" rpy="0 0 0" />
       <geometry>
-        <box size="0.055 0.12 0.035" />
+        <box size="0.045 0.095 0.03" />
       </geometry>
     </collision>
   </link>

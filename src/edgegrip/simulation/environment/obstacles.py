@@ -42,6 +42,6 @@ def spawn_obstacle(world, obstacle: ObstacleSpec) -> int:
 
 
 DEFAULT_OBSTACLES: tuple[ObstacleSpec, ...] = (
-    ObstacleSpec("back_rail", 0.02, 0.265, 0.79, 0.30, 0.015, 0.04),
-    ObstacleSpec("divider", 0.235, 0.175, 0.81, 0.035, 0.035, 0.06),
+    ObstacleSpec("back_rail", 0.02, -0.295, 0.79, 0.30, 0.008, 0.04),
+    ObstacleSpec("divider", 0.40, -0.20, 0.81, 0.03, 0.03, 0.06),
 )

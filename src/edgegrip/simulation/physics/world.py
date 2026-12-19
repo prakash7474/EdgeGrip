@@ -15,6 +15,7 @@ from ..config import PhysicsConfig, SimulationConfigError
 class PhysicsWorld:
     config: PhysicsConfig = field(default_factory=PhysicsConfig)
     client_id: int = -1
+    floor_body_id: int = -1
     _pybullet: object | None = None
 
     @property
@@ -48,7 +49,14 @@ class PhysicsWorld:
             enableConeFriction=1,
             physicsClientId=self.client_id,
         )
-        p.loadURDF("plane.urdf", physicsClientId=self.client_id)
+        # Light neutral floor with the same top surface (z = 0) as plane.urdf.
+        self.floor_body_id = self.add_box(
+            (8.0, 8.0, 0.05),
+            (0.0, 0.0, -0.05),
+            mass=0.0,
+            color=(0.58, 0.61, 0.65, 1.0),
+            friction=0.8,
+        )
         return self.client_id
 
     def disconnect(self) -> None:
@@ -231,7 +239,16 @@ class PhysicsWorld:
         if self.connected:
             self.p.removeBody(body_id, physicsClientId=self.client_id)
 
-    def create_constraint(self, parent_body, parent_link, child_body, **kwargs) -> int:
+    def create_constraint(
+        self,
+        parent_body,
+        parent_link,
+        child_body,
+        *,
+        parent_frame_position=(0.0, 0.0, 0.0),
+        child_frame_position=(0.0, 0.0, 0.0),
+        **kwargs,
+    ) -> int:
         return self.p.createConstraint(
             parent_body,
             parent_link,
@@ -239,8 +256,8 @@ class PhysicsWorld:
             -1,
             self.p.JOINT_FIXED,
             [0, 0, 0],
-            [0, 0, 0],
-            [0, 0, 0],
+            list(parent_frame_position),
+            list(child_frame_position),
             **kwargs,
             physicsClientId=self.client_id,
         )
@@ -249,12 +266,29 @@ class PhysicsWorld:
         if self.connected and constraint_id >= 0:
             self.p.removeConstraint(constraint_id, physicsClientId=self.client_id)
 
-    def camera_image(self, width, height, view_matrix, projection_matrix):
+    def camera_image(
+        self,
+        width,
+        height,
+        view_matrix,
+        projection_matrix,
+        *,
+        shadow: bool = True,
+        light_direction=(0.4, -0.3, 1.0),
+        flags: int | None = None,
+    ):
+        kwargs = {
+            "renderer": self.p.ER_TINY_RENDERER,
+            "shadow": 1 if shadow else 0,
+            "lightDirection": list(light_direction),
+            "physicsClientId": self.client_id,
+        }
+        if flags is not None:
+            kwargs["flags"] = flags
         return self.p.getCameraImage(
             width,
             height,
             view_matrix,
             projection_matrix,
-            renderer=self.p.ER_TINY_RENDERER,
-            physicsClientId=self.client_id,
+            **kwargs,
         )

@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from edgegrip.simulation.sensors.cameras import CameraPose
+
 from .config import CameraConfig
 
 
@@ -89,44 +91,44 @@ class TableCalibration:
 
 
 def pinhole_homography(camera: CameraConfig) -> TableCalibration:
-    """Build the table homography from a calibrated pinhole camera pose.
+    """Build the table homography from the calibrated pinhole camera pose.
 
-    This uses the camera's own pose and intrinsics (a calibration fact), not the
-    position of any object in the scene.
+    The projection uses the same shared camera model (view matrix, projection
+    matrix and vertical field of view) as the renderer, so a table point and
+    its rendered pixel agree. This uses only the camera's own pose and
+    intrinsics, not the position of any object in the scene.
     """
 
-    eye = np.asarray(camera.eye, dtype=float)
-    target = np.asarray(camera.target, dtype=float)
-    up = np.asarray(camera.up, dtype=float)
-    forward = target - eye
-    if np.linalg.norm(forward) < 1e-9:
-        raise CalibrationError("camera eye and target must differ")
-    forward = forward / np.linalg.norm(forward)
-    right = np.cross(forward, up)
-    if np.linalg.norm(right) < 1e-9:
-        raise CalibrationError("camera up vector is parallel to the view direction")
-    right = right / np.linalg.norm(right)
-    down = np.cross(forward, right)
+    try:
+        pose = CameraPose(
+            name="perception",
+            eye=tuple(float(v) for v in camera.eye),
+            target=tuple(float(v) for v in camera.target),
+            up=tuple(float(v) for v in camera.up),
+            fov_deg=float(camera.fov_deg),
+            width=int(camera.width),
+            height=int(camera.height),
+            near=float(getattr(camera, "near_m", 0.05)),
+            far=float(getattr(camera, "far_m", 4.0)),
+        )
+    except ValueError as exc:
+        raise CalibrationError(str(exc)) from exc
 
-    # Rotation rows map a world vector into camera coordinates (x right, y down,
-    # z forward), matching the OpenCV pinhole convention.
-    rotation = np.vstack([right, down, forward])
     z0 = float(camera.table_plane_z)
-    # Point on the table plane: P = (x, y, z0). Camera-space point:
-    #   R @ (P - eye) = R[:, :2] @ [x, y] + R @ ([0, 0, z0] - eye)
-    linear = rotation[:, :2]
-    offset = rotation @ (np.asarray([0.0, 0.0, z0]) - eye)
-    plane_matrix = np.column_stack([linear, offset])
-
-    focal = (camera.width / 2.0) / math.tan(math.radians(camera.fov_deg) / 2.0)
-    intrinsics = np.asarray([
-        [focal, 0.0, camera.width / 2.0],
-        [0.0, focal, camera.height / 2.0],
-        [0.0, 0.0, 1.0],
-    ])
-    # TableCalibration.matrix always maps image pixels to table metres, so the
-    # projection matrix (table -> image) is inverted once here.
-    return TableCalibration(np.linalg.inv(intrinsics @ plane_matrix))
+    table_points = [(-0.6, -0.4), (0.6, -0.4), (0.6, 0.4), (-0.6, 0.4)]
+    image_points: list[tuple[float, float]] = []
+    for x, y in table_points:
+        projected = pose.project((x, y, z0))
+        if projected is None:
+            raise CalibrationError("table calibration points are behind the camera")
+        image_points.append((projected[0], projected[1]))
+    try:
+        # TableCalibration.matrix maps image pixels to table metres.
+        return TableCalibration.from_correspondences(image_points, table_points)
+    except CalibrationError:
+        raise
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError) as exc:
+        raise CalibrationError(f"cannot calibrate the table plane: {exc}") from exc
 
 
 @dataclass(frozen=True)
@@ -135,21 +137,19 @@ class PixelFootprint:
 
     corners: tuple[tuple[float, float], ...]
 
+    def _side_lengths(self) -> list[float]:
+        return [
+            math.dist(self.corners[index], self.corners[(index + 1) % 4])
+            for index in range(len(self.corners))
+        ]
+
     @property
     def long_side_m(self) -> float:
-        sides = [
-            math.dist(self.corners[index], self.corners[(index + 1) % 4])
-            for index in range(4)
-        ]
-        return max(sides)
+        return max(self._side_lengths())
 
     @property
     def short_side_m(self) -> float:
-        sides = [
-            math.dist(self.corners[index], self.corners[(index + 1) % 4])
-            for index in range(4)
-        ]
-        return min(sides)
+        return min(self._side_lengths())
 
 
 def project_box(box, calibration: TableCalibration) -> PixelFootprint:

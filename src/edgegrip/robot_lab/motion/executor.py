@@ -102,7 +102,7 @@ class MotionExecutor:
             if waypoint.fingers is not None:
                 self.safety.check_motion()
                 self.backend.command_fingers(waypoint.fingers)
-                self.backend.step(30)
+                self.backend.step(90 if waypoint.label == PHASE_CLOSE else 30)
 
         result.steps = steps_executed
         result.contacts = int(self.backend.finger_contacts())

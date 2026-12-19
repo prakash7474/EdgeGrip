@@ -52,8 +52,8 @@ def _v2_dimension(name: str) -> float:
 
 @dataclass(frozen=True)
 class WorkspaceBounds:
-    x_min: float = -0.20
-    x_max: float = 0.38
+    x_min: float = -0.40
+    x_max: float = 0.40
     y_min: float = -0.28
     y_max: float = 0.28
     z_min: float = 0.755
@@ -80,12 +80,13 @@ class ArmConfig:
     Shared geometry and joint limits come from the Simulation V2
     ``robot.json``/``RobotSpec`` so Robot Lab and the physics model cannot
     drift apart. Values match ``edgegrip.simulation.assets/urdf/edgegrip_arm_v2.urdf``:
-    180 mm base, 350 mm upper arm, 300 mm forearm and 160 mm wrist assembly.
+    140 mm base, 240 mm upper arm, 200 mm forearm and 120 mm wrist assembly.
     """
 
     base_x: float = field(default_factory=lambda: _v2_simulation_config().base_position[0])
     base_y: float = field(default_factory=lambda: _v2_simulation_config().base_position[1])
     base_z: float = field(default_factory=lambda: _v2_simulation_config().base_position[2])
+    # Values come from Simulation V2 config; kept as fields for status output.
     # Joint origins in the V2 URDF: J1 (0.175 m) plus J2 (0.120 m).
     shoulder_height: float = field(
         default_factory=lambda: _v2_dimension("shoulder_height_from_ground")
@@ -97,12 +98,25 @@ class ArmConfig:
     )
     tool_length_m: float = 0.085
     finger_length_m: float = 0.050
-    # (lower, upper) per joint: J1 base, J2 shoulder, J3 elbow, J4 roll, J5 pitch, J6 yaw.
+    # (lower, upper) per joint:
+    # J1 base, J2 shoulder, J3 elbow, J4 roll, J5 pitch, J6 yaw.
     joint_limits: tuple[tuple[float, float], ...] = field(
         default_factory=lambda: _v2_robot_spec().joint_limits_rad
     )
     joint_velocity_limits: tuple[float, ...] = (2.0, 2.0, 2.5, 3.0, 3.0, 3.5)
-    home_joints: tuple[float, ...] = (0.0, -1.39, 2.17, 0.0, 0.79, 0.0)
+    # Named poses. ``home`` parks the arm folded back over its pedestal, outside
+    # the fixed top-down perception view. ``ready`` raises the arm with a bent
+    # elbow so it is fully visible to the overview camera. Neither is zero.
+    home_joints: tuple[float, ...] = (1.5708, -1.40, 2.40, 0.0, 0.60, 0.0)
+    ready_joints: tuple[float, ...] = (-1.5708, -0.932, 1.190, 0.0, 1.312, 0.0)
+
+    @property
+    def named_poses(self) -> dict[str, tuple[float, ...]]:
+        return {"home": tuple(self.home_joints), "ready": tuple(self.ready_joints)}
+
+    @property
+    def default_pose_name(self) -> str:
+        return "home"
 
     @property
     def max_reach_m(self) -> float:
@@ -130,7 +144,10 @@ class HandConfig:
 
     @property
     def finger_joints(self) -> tuple[str, ...]:
-        return tuple(f"{self.finger_joint_prefix}_{index}_slide" for index in range(self.finger_count))
+        return tuple(
+            f"{self.finger_joint_prefix}_{index}_slide"
+            for index in range(self.finger_count)
+        )
 
 
 @dataclass(frozen=True)
@@ -195,7 +212,9 @@ class ToolPlacement:
 class LabConfig:
     enabled: bool = True
     backend: BackendKind = BackendKind.MOCK
-    backend_preference: str = "auto"
+    # ``LabConfig()`` (tests/tools) uses the deterministic mock. Environment
+    # loading keeps ``auto`` so the UI selects PyBullet when it is importable.
+    backend_preference: str = "mock"
     autonomy: AutonomyMode = AutonomyMode.OBSERVE_ONLY
     perception_mode: PerceptionSource = PerceptionSource.MOCK
     segmentation_enabled: bool = False
@@ -211,13 +230,25 @@ class LabConfig:
     table_half_extents: tuple[float, float] = field(
         default_factory=lambda: _v2_simulation_config().table_half_extents
     )
+    tray_center: tuple[float, float] = field(
+        default_factory=lambda: _v2_simulation_config().tray_center
+    )
+    tray_half_extents: tuple[float, float] = field(
+        default_factory=lambda: _v2_simulation_config().tray_half_extents
+    )
+    pedestal_center: tuple[float, float] = field(
+        default_factory=lambda: _v2_simulation_config().pedestal_center
+    )
+    pedestal_half_extents: tuple[float, float] = field(
+        default_factory=lambda: _v2_simulation_config().pedestal_half_extents
+    )
     workspace: WorkspaceBounds = field(default_factory=WorkspaceBounds)
     arm: ArmConfig = field(default_factory=ArmConfig)
     hand: HandConfig = field(default_factory=HandConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
     obstacles: tuple[ObstacleBox, ...] = (
-        ObstacleBox("back_rail", 0.02, 0.265, 0.79, 0.30, 0.015, 0.04),
-        ObstacleBox("divider", 0.235, 0.175, 0.81, 0.035, 0.035, 0.06),
+        ObstacleBox("back_rail", 0.02, -0.295, 0.79, 0.30, 0.008, 0.04),
+        ObstacleBox("divider", 0.40, -0.20, 0.81, 0.03, 0.03, 0.06),
     )
     approach_height_m: float = 0.10
     lift_height_m: float = 0.10
@@ -269,19 +300,22 @@ class LabConfig:
 
 
 def default_scene() -> tuple[ToolPlacement, ...]:
-    """Fixed, reproducible tool layout used by the mock scene.
+    """Fixed, reproducible tool layout on the workcell tray.
 
-    Positions are in table metres. They are a fixture, not a measurement, and
-    all lie inside the configured workspace and arm reach.
+    Positions are in table metres. They are a fixture, not a measurement.
+    The tray is centred at ``(0.0, 0.11)`` with 0.32 x 0.19 m half extents.
+    Tools are placed in two columns and three rows with at least 8 cm of
+    clear space between any two tool footprints, all inside the workspace
+    and the 0.56 m arm reach envelope.
     """
 
     return (
-        ToolPlacement("screwdriver", 0.005, 0.045, 20.0),
-        ToolPlacement("wrench", 0.100, -0.145, -35.0),
-        ToolPlacement("hammer", 0.060, 0.165, 70.0),
-        ToolPlacement("pliers", 0.160, 0.030, 5.0),
-        ToolPlacement("adjustable_wrench", 0.205, -0.105, 105.0),
-        ToolPlacement("spanner", 0.075, -0.035, 55.0),
+        ToolPlacement("hammer", -0.15, 0.245, 0.0),
+        ToolPlacement("spanner", 0.15, 0.245, 0.0),
+        ToolPlacement("screwdriver", -0.15, 0.103, 0.0),
+        ToolPlacement("wrench", 0.15, 0.103, 0.0),
+        ToolPlacement("adjustable_wrench", -0.15, -0.019, 0.0),
+        ToolPlacement("pliers", 0.15, -0.019, 0.0),
     )
 
 

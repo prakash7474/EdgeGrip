@@ -1001,8 +1001,17 @@ run offline.
 | TC-RL-29 | tests/robot_lab/test_tc_rl_perception.py | Passed — homography round trip; degenerate rejected |
 | TC-RL-30 | tests/robot_lab/test_tc_rl_ui.py | Passed — read-only dashboard blocks writes |
 | TC-RL-31 | tests/robot_lab/test_tc_rl_perception.py | Passed — all fixture tools inside the workspace |
-| TC-RL-32 | tests/robot_lab/test_tc_rl_pybullet.py | Skipped — pybullet cannot import (DLL policy) |
-| TC-RL-33 | tests/robot_lab/test_tc_rl_pybullet.py | Skipped — pybullet cannot import (DLL policy) |
+| TC-RL-32 | tests/robot_lab/test_tc_rl_pybullet.py | Passed when PyBullet is installed; skipped otherwise |
+| TC-RL-33 | tests/robot_lab/test_tc_rl_pybullet.py | Passed when PyBullet is installed; skipped otherwise |
+| TC-RL-34 | tests/robot_lab/test_tc_rl_visual.py | Passed — camera presets, shared calibration matrices, realistic scale |
+| TC-RL-35 | tests/robot_lab/test_tc_rl_visual.py | Passed — tool spacing, named poses and collision check |
+| TC-RL-36 | tests/robot_lab/test_tc_rl_visual.py | Passed — projected tool corner lands on the segmentation silhouette |
+| TC-RL-37 | tests/robot_lab/test_tc_rl_visual.py | Passed — arm fully inside overview and side frames |
+| TC-RL-38 | tests/robot_lab/test_tc_rl_visual.py | Passed — minimum tool pixel area; home outside top-down view |
+| TC-RL-39 | tests/robot_lab/test_tc_rl_visual.py | Passed — minimum object/background contrast |
+| TC-RL-40 | tests/robot_lab/test_tc_rl_visual.py | Passed — overlay boxes stay centered on tools |
+| TC-RL-41 | tests/robot_lab/test_tc_rl_visual.py | Passed — camera controls, overlay toggle and pose API |
+| TC-RL-42 | tests/robot_lab/test_tc_rl_visual.py | Passed — URDF separates visual and collision geometry |
 | TC-SIM-01 | tests/simulation/test_tc_sim_model.py | Passed — arm URDF has six revolute joints, config limits, mass and geometry |
 | TC-SIM-02 | tests/simulation/test_tc_sim_model.py | Passed — parallel-jaw and three-finger URDFs valid; unknown gripper rejected |
 | TC-SIM-03 | tests/simulation/test_tc_sim_model.py | Passed — FK flange/tip consistency, Jacobian and quaternion round trip |

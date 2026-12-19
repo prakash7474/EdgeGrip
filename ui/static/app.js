@@ -31,6 +31,9 @@
     robotLabWired: false,
     robotLabFrameLoading: false,
     robotLabFrameUrl: null,
+    robotLabView: { view: "overview", zoom: 1, yaw: 0, pitch: 0 },
+    robotLabOrbit: null,
+    robotLabViewTimer: null,
     fleet: null,
     fleetMachineId: "",
     fleetJobId: "",
@@ -191,7 +194,8 @@
   const applyReadOnly = () => {
     const readOnly = Boolean(state.session?.read_only);
     for (const id of [
-      "run-start", "run-stop", "mock-fail", "mock-slow", "mock-reset",
+      "run-start", "run-stop", "runs-run-start", "runs-run-stop",
+      "mock-fail", "mock-slow", "mock-reset",
       "actuator-stop", "provider-add", "provider-save", "provider-test",
       "provider-refresh", "provider-back", "filter-apply",
     ]) {
@@ -377,8 +381,19 @@
     $("run-pill").textContent = `run: ${run.status || "unknown"}`;
     $("run-pill").className = `pill${run.status === "failed" ? " bad" : run.status === "running" ? " warn" : ""}`;
     const running = run.status === "running" || run.status === "stopping";
-    $("run-start").disabled = running || Boolean(state.session?.read_only);
-    $("run-stop").disabled = !running || Boolean(state.session?.read_only);
+    syncRunButtons(running);
+  };
+
+  const syncRunButtons = (running) => {
+    const readOnly = Boolean(state.session?.read_only);
+    for (const id of ["run-start", "runs-run-start"]) {
+      const btn = $(id);
+      if (btn) btn.disabled = running || readOnly;
+    }
+    for (const id of ["run-stop", "runs-run-stop"]) {
+      const btn = $(id);
+      if (btn) btn.disabled = !running || readOnly;
+    }
   };
 
   const renderProviderCards = (providers) => {
@@ -462,13 +477,14 @@
     const plotWidth = Math.max(10, width - left - right);
     const plotHeight = Math.max(10, height - top - bottom);
 
-    ctx.fillStyle = "#0b1118";
+    const light = document.documentElement.classList.contains("light");
+    ctx.fillStyle = light ? "#f8fafc" : "#0b1118";
     ctx.fillRect(0, 0, width, height);
     ctx.font = "12px 'Segoe UI', system-ui, sans-serif";
     ctx.textBaseline = "middle";
 
     if (!points.length) {
-      ctx.fillStyle = "#9fb0c0";
+      ctx.fillStyle = light ? "#475569" : "#9fb0c0";
       ctx.textAlign = "center";
       ctx.fillText("insufficient data: no latency points", width / 2, height / 2);
       return;
@@ -479,8 +495,8 @@
     const xFor = (index) => left + (points.length === 1 ? plotWidth / 2 : (index / (points.length - 1)) * plotWidth);
     const yFor = (value) => top + plotHeight - (Math.max(0, value) / maxValue) * plotHeight;
 
-    ctx.strokeStyle = "#29394a";
-    ctx.fillStyle = "#9fb0c0";
+    ctx.strokeStyle = light ? "#cbd5e1" : "#29394a";
+    ctx.fillStyle = light ? "#475569" : "#9fb0c0";
     ctx.lineWidth = 1;
     ctx.textAlign = "right";
     for (let step = 0; step <= 4; step += 1) {
@@ -1154,26 +1170,6 @@
       addText(tr, "td", r.action || "—");
       rows.appendChild(tr);
     }
-    document.querySelectorAll("[data-tree-mode]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const mode = btn.dataset.treeMode;
-        if (mode === "live") {
-          if (!(await showConfirm("Switch decision tree to LIVE? It will start acting on predictions."))) return;
-        }
-        try {
-          const res = await postJson("/api/tree/mode", { mode, confirm: mode === "live" });
-          toast(`Tree mode: ${res.mode}`, "ok");
-          await loadTree();
-        } catch (e) { toast(`Mode change failed: ${e.message}`, "error"); }
-      }, { once: true });
-    });
-    $("tree-retrain").onclick = async () => {
-      try {
-        const res = await postJson("/api/tree/retrain", {});
-        toast(`Retrained: accuracy ${res.accuracy ?? "n/a"}`, "ok");
-        await loadTree();
-      } catch (e) { toast(`Retrain failed: ${e.message}`, "error"); }
-    };
   };
 
   const loadSavings = async () => {
@@ -1245,6 +1241,14 @@
       addText(tr, "td", s.status);
       addText(tr, "td", s.detail || "—");
       d.appendChild(tr);
+    }
+    try {
+      const liveState = await api("/api/state");
+      const runStatus = liveState.run?.status || "";
+      $("run-pill").textContent = `run: ${runStatus || "unknown"}`;
+      syncRunButtons(runStatus === "running" || runStatus === "stopping");
+    } catch (_) {
+      // Keep the current button state if /api/state is unavailable.
     }
   };
 
@@ -1389,6 +1393,33 @@
     return ((state.robotLabTasks || {}).tasks || []).find((task) => task.task_id === id) || null;
   };
 
+  const robotLabViewParams = () => {
+    const view = state.robotLabView || { view: "overview", zoom: 1, yaw: 0, pitch: 0 };
+    const params = new URLSearchParams();
+    params.set("view", view.view || "overview");
+    params.set("zoom", Number(view.zoom || 1).toFixed(3));
+    params.set("orbit_yaw", Number(view.yaw || 0).toFixed(2));
+    params.set("orbit_pitch", Number(view.pitch || 0).toFixed(2));
+    return params;
+  };
+
+  const updateRobotLabViewReadout = () => {
+    const view = state.robotLabView || {};
+    const names = { overview: "Overview", "top-down": "Top-down", side: "Side", follow: "Follow gripper" };
+    const readout = $("rl-view-readout");
+    if (readout) {
+      const orbit = Math.abs(view.yaw || 0) > 0.01 || Math.abs(view.pitch || 0) > 0.01
+        ? ` · orbit ${Number(view.yaw || 0).toFixed(0)}°/${Number(view.pitch || 0).toFixed(0)}°`
+        : "";
+      readout.textContent = `${names[view.view] || view.view} · zoom ${Number(view.zoom || 1).toFixed(2)}×${orbit}`;
+    }
+    document.querySelectorAll(".camera-view").forEach((button) => {
+      button.classList.toggle("active", button.dataset.view === view.view);
+    });
+    const zoom = $("rl-zoom");
+    if (zoom && document.activeElement !== zoom) zoom.value = String(view.zoom || 1);
+  };
+
   const renderRobotLabOverlay = () => {
     const svg = $("rl-overlay");
     if (!svg) return;
@@ -1397,32 +1428,108 @@
     const height = image?.naturalHeight || 480;
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     svg.replaceChildren();
+    const toggle = $("rl-overlay-toggle");
+    if (toggle && !toggle.checked) return;
     const lab = state.robotLab || {};
     const objects = lab.objects?.objects || [];
     const task = rlCurrentTask();
     const selectedTrack = task?.track_id || null;
     const overlay = lab.scene?.overlay || {};
     const ns = "http://www.w3.org/2000/svg";
-
-    for (const obj of objects) {
-      const box = obj.bounding_box;
-      if (!box) continue;
+    const classColors = overlay.class_colors || {};
+    let boxes = Array.isArray(overlay.boxes) && overlay.boxes.length
+      ? overlay.boxes.map((item) => ({
+          track_id: item.track_id,
+          label: item.label,
+          confidence: item.confidence,
+          selected: Boolean(item.selected || (selectedTrack && item.track_id === selectedTrack)),
+          reachable: item.reachable !== false,
+          color: item.color || classColors[String(item.label || "").replace(/ /g, "_")] || "#6ec6ff",
+          box: item.box || { x1: item.x1, y1: item.y1, x2: item.x2, y2: item.y2 },
+        }))
+      : objects.map((obj) => ({
+          track_id: obj.track_id,
+          label: obj.label,
+          confidence: obj.confidence,
+          selected: obj.track_id === selectedTrack,
+          reachable: obj.reachable,
+          color: classColors[String(obj.label || "").replace(/ /g, "_")] || "#6ec6ff",
+          box: obj.bounding_box,
+        }));
+    boxes = boxes.filter((item) => item.box && item.box.x2 >= 0 && item.box.y2 >= 0 && item.box.x1 <= width && item.box.y1 <= height);
+    const placedLabels = [];
+    const labelHeight = 16;
+    const labelPad = 5;
+    const overlaps = (a, b) => a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+    for (const item of boxes) {
+      const box = item.box;
+      const strokeWidth = item.selected ? 5 : 2.5;
       const rect = document.createElementNS(ns, "rect");
       rect.setAttribute("x", box.x1);
       rect.setAttribute("y", box.y1);
       rect.setAttribute("width", Math.max(1, box.x2 - box.x1));
       rect.setAttribute("height", Math.max(1, box.y2 - box.y1));
       let cls = "box";
-      if (obj.track_id === selectedTrack) cls += " selected";
-      else if (!obj.reachable) cls += " unreachable";
+      if (item.selected) cls += " selected";
+      else if (!item.reachable) cls += " unreachable";
       rect.setAttribute("class", cls);
+      rect.setAttribute("stroke", item.color);
+      rect.setAttribute("fill", item.color);
+      rect.setAttribute("fill-opacity", item.selected ? "0.14" : "0.06");
+      rect.setAttribute("stroke-width", String(strokeWidth));
       svg.appendChild(rect);
-      const text = document.createElementNS(ns, "text");
-      text.setAttribute("x", box.x1 + 2);
-      text.setAttribute("y", Math.max(12, box.y1 - 4));
-      text.setAttribute("class", "label");
-      text.textContent = `${obj.label} ${Number(obj.confidence).toFixed(2)}`;
-      svg.appendChild(text);
+
+      const text = `${item.label} ${Number(item.confidence).toFixed(2)}`;
+      const labelWidth = Math.max(76, text.length * 7 + labelPad * 2);
+      let lx = Math.min(Math.max(2, box.x1), Math.max(2, width - labelWidth - 2));
+      let ly = box.y1 - 6;
+      let below = false;
+      if (ly - labelHeight < 2) {
+        ly = box.y2 + labelHeight + 5;
+        below = true;
+      }
+      let labelRect = { x1: lx, y1: ly - labelHeight, x2: lx + labelWidth, y2: ly };
+      let guard = 0;
+      while (placedLabels.some((other) => overlaps(labelRect, other)) && guard < 12) {
+        guard += 1;
+        if (below) {
+          ly += labelHeight + 3;
+        } else {
+          ly -= labelHeight + 3;
+          if (ly - labelHeight < 2) {
+            below = true;
+            ly = box.y2 + labelHeight + 5;
+          }
+        }
+        lx = Math.min(Math.max(2, lx + 10), Math.max(2, width - labelWidth - 2));
+        labelRect = { x1: lx, y1: ly - labelHeight, x2: lx + labelWidth, y2: ly };
+      }
+      placedLabels.push(labelRect);
+      const anchorX = Math.max(box.x1 + 2, Math.min(box.x2 - 2, lx + labelWidth / 2));
+      const anchorY = below ? box.y2 : box.y1;
+      const leader = document.createElementNS(ns, "line");
+      leader.setAttribute("x1", String(lx + labelWidth / 2));
+      leader.setAttribute("y1", String(below ? ly - labelHeight : ly));
+      leader.setAttribute("x2", String(anchorX));
+      leader.setAttribute("y2", String(anchorY));
+      leader.setAttribute("class", "leader");
+      leader.setAttribute("stroke", item.color);
+      svg.appendChild(leader);
+      const bg = document.createElementNS(ns, "rect");
+      bg.setAttribute("x", String(lx));
+      bg.setAttribute("y", String(ly - labelHeight));
+      bg.setAttribute("width", String(labelWidth));
+      bg.setAttribute("height", String(labelHeight));
+      bg.setAttribute("rx", "3");
+      bg.setAttribute("class", "label-bg");
+      bg.setAttribute("stroke", item.color);
+      svg.appendChild(bg);
+      const label = document.createElementNS(ns, "text");
+      label.setAttribute("x", String(lx + labelPad));
+      label.setAttribute("y", String(ly - 4));
+      label.setAttribute("class", "label");
+      label.textContent = text;
+      svg.appendChild(label);
     }
 
     if (Array.isArray(overlay.grasp_point_px)) {
@@ -1447,8 +1554,9 @@
     if (state.robotLabFrameLoading) return;
     state.robotLabFrameLoading = true;
     try {
-      const query = force ? `?t=${Date.now()}` : "";
-      const response = await fetch(`/api/robot-lab/frame${query}`, {
+      const params = robotLabViewParams();
+      if (force) params.set("t", String(Date.now()));
+      const response = await fetch(`/api/robot-lab/frame?${params.toString()}`, {
         headers: authHeaders(),
         cache: "no-store",
       });
@@ -1656,20 +1764,111 @@
       warnings.push("Simulator ground truth is shown on /api/robot-lab/scene for evaluation only.");
     }
     $("rl-warnings").textContent = warnings.join(" ");
+    renderLocalControl(lab.localStatus);
+    updateRobotLabViewReadout();
     renderRobotLabOverlay();
+  };
+
+  const localMessage = (text, kind = "") => {
+    const el = $("rl-local-message");
+    if (!el) return;
+    el.textContent = text;
+    el.className = `control-message${kind ? ` ${kind}` : ""}`;
+  };
+
+  const renderLocalControl = (local) => {
+    const llmPill = $("rl-local-llm-pill");
+    const cachePill = $("rl-local-cache-pill");
+    const tierPill = $("rl-local-tier-pill");
+    const meta = $("rl-local-meta");
+    if (!local || !llmPill) return;
+    const llm = local.llm || {};
+    llmPill.textContent = llm.enabled
+      ? `LLM: ${llm.status} (${llm.model || "?"})`
+      : "LLM: disabled (T1/T2 active)";
+    llmPill.className = `pill${llm.status === "online" ? "" : llm.status === "offline" ? " bad" : " warn"}`;
+
+    const gate = local.perception_gate || {};
+    const stats = gate.stats || {};
+    const hitPct = Math.round(Number(stats.hit_rate || 0) * 100);
+    const savedMs = Number(stats.saved_ms_estimate || 0).toFixed(0);
+    if (cachePill) {
+      cachePill.textContent = `cache: ${hitPct}% hit (${stats.cache_hits || 0}/${stats.total_requests || 0})`;
+      cachePill.title = stats.saved_ms_estimate ? `Estimated saved inference: ${savedMs} ms` : "Frame-gated perception cache";
+    }
+    const counts = local.routing?.tier_counts || {};
+    if (tierPill) {
+      tierPill.textContent = `T1:${counts.tier1_fast || 0} · T2:${counts.tier2_tree || 0} · T3:${counts.tier3_llm || 0}`;
+    }
+    if (meta) {
+      const last = local.routing?.last_tier
+        ? `last: ${local.routing.last_tier} (${local.routing.last_latency_ms ?? "?"} ms)`
+        : "ready";
+      meta.textContent = `${local.local_only ? "loopback-only" : "remote-allowed"} · ${last}`;
+    }
+  };
+
+  const runLocalCommand = async () => {
+    const input = $("rl-local-input");
+    const instruction = input ? input.value.trim() : "";
+    if (!instruction) {
+      localMessage("Enter a local command.", "error");
+      return;
+    }
+    localMessage(`Routing locally: ${instruction}…`);
+    try {
+      const res = await postJson("/api/robot-lab/local/command", {
+        instruction,
+        execute: Boolean($("rl-local-execute")?.checked),
+        force_perceive: Boolean($("rl-local-force-perceive")?.checked),
+      });
+      const cacheTag = res.perception_cache ? ` · cache ${res.perception_cache}` : "";
+      localMessage(
+        `[${res.tier}] ${res.message} (${res.latency_ms} ms${cacheTag})`,
+        res.ok ? "ok" : "error",
+      );
+      toast(`${res.tier}: ${res.intent?.action || "done"}`, res.ok ? "ok" : "error");
+      await loadRobotLab();
+    } catch (error) {
+      localMessage(`Local command failed: ${error.message}`, "error");
+    }
+  };
+
+  const scheduleRobotLabViewRefresh = (delay = 100) => {
+    if (state.robotLabViewTimer) clearTimeout(state.robotLabViewTimer);
+    state.robotLabViewTimer = setTimeout(async () => {
+      state.robotLabViewTimer = null;
+      await refreshRobotLabView();
+    }, delay);
+  };
+
+  const refreshRobotLabView = async () => {
+    if (!state.robotLab) return;
+    try {
+      const query = robotLabViewParams().toString();
+      const scene = await api(`/api/robot-lab/scene?${query}`);
+      state.robotLab.scene = scene;
+      updateRobotLabViewReadout();
+      renderRobotLab();
+      await loadRobotLabFrame(true);
+    } catch (error) {
+      rlMessage(`Camera view unavailable: ${error.message}`, "error");
+    }
   };
 
   const loadRobotLab = async () => {
     wireRobotLab();
     try {
-      const [status, objects, tasks, scene, telemetry] = await Promise.all([
+      const query = robotLabViewParams().toString();
+      const [status, objects, tasks, scene, telemetry, localStatus] = await Promise.all([
         api("/api/robot-lab/status"),
         api("/api/robot-lab/objects"),
         api("/api/robot-lab/tasks"),
-        api("/api/robot-lab/scene"),
+        api(`/api/robot-lab/scene?${query}`),
         api("/api/robot-lab/telemetry").catch(() => null),
+        api("/api/robot-lab/local/status?probe=true").catch(() => null),
       ]);
-      state.robotLab = { status, objects, tasks, scene, telemetry };
+      state.robotLab = { status, objects, tasks, scene, telemetry, localStatus };
       state.robotLabTasks = tasks;
       renderRobotLab();
       await loadRobotLabFrame();
@@ -1770,48 +1969,173 @@
     $("rl-detach-tool").addEventListener("click", () => robotLabAction("Detach tool", () => postJson("/api/robot-lab/tool/detach", {})));
     $("rl-gripper-open").addEventListener("click", () => robotLabAction("Open gripper", () => postJson("/api/robot-lab/gripper", { action: "open" })));
     $("rl-gripper-close").addEventListener("click", () => robotLabAction("Close gripper", () => postJson("/api/robot-lab/gripper", { action: "close" })));
+    document.querySelectorAll(".camera-view").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.robotLabView = { view: button.dataset.view || "overview", zoom: 1, yaw: 0, pitch: 0 };
+        updateRobotLabViewReadout();
+        refreshRobotLabView();
+      });
+    });
+    $("rl-overlay-toggle").addEventListener("change", () => renderRobotLabOverlay());
+    $("rl-zoom").addEventListener("input", () => {
+      state.robotLabView.zoom = Number($("rl-zoom").value) || 1;
+      updateRobotLabViewReadout();
+      scheduleRobotLabViewRefresh(80);
+    });
+    $("rl-orbit-reset").addEventListener("click", () => {
+      const view = state.robotLabView.view || "overview";
+      state.robotLabView = { view, zoom: 1, yaw: 0, pitch: 0 };
+      updateRobotLabViewReadout();
+      refreshRobotLabView();
+    });
+    const frameWrap = $("rl-frame-wrap");
+    if (frameWrap) {
+      frameWrap.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || !state.robotLabView) return;
+        state.robotLabOrbit = {
+          x: event.clientX, y: event.clientY,
+          yaw: Number(state.robotLabView.yaw || 0),
+          pitch: Number(state.robotLabView.pitch || 0),
+        };
+        if (typeof frameWrap.setPointerCapture === "function") {
+          frameWrap.setPointerCapture(event.pointerId);
+        }
+        event.preventDefault();
+      });
+      frameWrap.addEventListener("pointermove", (event) => {
+        const drag = state.robotLabOrbit;
+        if (!drag) return;
+        state.robotLabView.yaw = Math.max(-180, Math.min(180, drag.yaw + (event.clientX - drag.x) * 0.45));
+        state.robotLabView.pitch = Math.max(-60, Math.min(60, drag.pitch + (event.clientY - drag.y) * 0.35));
+        updateRobotLabViewReadout();
+      });
+      const endOrbit = () => {
+        if (!state.robotLabOrbit) return;
+        state.robotLabOrbit = null;
+        scheduleRobotLabViewRefresh(0);
+      };
+      frameWrap.addEventListener("pointerup", endOrbit);
+      frameWrap.addEventListener("pointercancel", endOrbit);
+      frameWrap.addEventListener("wheel", (event) => {
+        if (!state.robotLabView) return;
+        event.preventDefault();
+        const delta = event.deltaY < 0 ? 0.1 : -0.1;
+        state.robotLabView.zoom = Math.max(0.6, Math.min(2.4, Number(state.robotLabView.zoom || 1) + delta));
+        updateRobotLabViewReadout();
+        scheduleRobotLabViewRefresh(80);
+      }, { passive: false });
+    }
+    $("rl-pose-home").addEventListener("click", () => robotLabAction("Home pose", () => postJson("/api/robot-lab/pose", { pose: "home" })));
+    $("rl-pose-ready").addEventListener("click", () => robotLabAction("Ready pose", () => postJson("/api/robot-lab/pose", { pose: "ready" })));
+    const localForm = $("rl-local-form");
+    if (localForm) {
+      localForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        runLocalCommand();
+      });
+    }
+    const clearCacheBtn = $("rl-local-clear-cache");
+    if (clearCacheBtn) {
+      clearCacheBtn.addEventListener("click", async () => {
+        try {
+          await postJson("/api/robot-lab/local/cache/clear", {});
+          localMessage("Perception frame cache cleared.", "ok");
+          await loadRobotLab();
+        } catch (error) {
+          localMessage(`Cache clear failed: ${error.message}`, "error");
+        }
+      });
+    }
   };
 
   // -------------------------------------------------------------- run/mock
-  const setControlMessage = (text, kind = "") => {
-    const element = $("control-message");
-    element.textContent = text;
-    element.className = `control-message${kind ? ` ${kind}` : ""}`;
+  const setControlMessage = (text, kind = "", prefix = "") => {
+    const targets = prefix ? [`${prefix}control-message`] : ["control-message", "runs-control-message"];
+    for (const id of targets) {
+      const element = $(id);
+      if (!element) continue;
+      element.textContent = text;
+      element.className = `control-message${kind ? ` ${kind}` : ""}`;
+    }
   };
 
-  const runPayload = () => ({
-    source: $("run-source").value,
-    fps: Number($("run-fps").value),
-    deadline_ms: Number($("run-deadline").value),
-    duration: Number($("run-duration").value),
-    camera: Number($("run-camera").value),
-    endpoints: $("run-endpoints").value
+  const runPayload = (prefix = "") => ({
+    source: $(`${prefix}run-source`).value,
+    fps: Number($(`${prefix}run-fps`).value),
+    deadline_ms: Number($(`${prefix}run-deadline`).value),
+    duration: Number($(`${prefix}run-duration`).value),
+    camera: Number($(`${prefix}run-camera`).value),
+    endpoints: $(`${prefix}run-endpoints`).value
       .split(/[\n,]+/).map((value) => value.trim()).filter(Boolean),
   });
 
-  const bindControls = () => {
-    $("run-form").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      setControlMessage("Starting run…");
-      try {
-        const result = await postJson("/api/run/start", runPayload());
-        setControlMessage(`Run ${result.run_id || ""} is ${result.status}.`, "ok");
-        await loadHome();
-      } catch (error) {
-        setControlMessage(`Start rejected: ${error.message}`, "error");
-      }
-    });
+  const bindRunControls = (prefix = "") => {
+    const form = $(`${prefix}run-form`);
+    if (form) {
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        setControlMessage("Starting run…", "", prefix);
+        try {
+          const result = await postJson("/api/run/start", runPayload(prefix));
+          setControlMessage(`Run ${result.run_id || ""} is ${result.status}.`, "ok", prefix);
+          if (currentRoute() === "runs") await loadRuns();
+          else await loadHome();
+        } catch (error) {
+          setControlMessage(`Start rejected: ${error.message}`, "error", prefix);
+        }
+      });
+    }
+    const stopBtn = $(`${prefix}run-stop`);
+    if (stopBtn) {
+      stopBtn.addEventListener("click", async () => {
+        if (!window.confirm("Stop the active run? In-flight work may be abandoned.")) return;
+        try {
+          const result = await postJson("/api/run/stop", {});
+          setControlMessage(`Run is now ${result.status}.`, "ok", prefix);
+          if (currentRoute() === "runs") await loadRuns();
+          else await loadHome();
+        } catch (error) {
+          setControlMessage(`Stop rejected: ${error.message}`, "error", prefix);
+        }
+      });
+    }
+  };
 
-    $("run-stop").addEventListener("click", async () => {
-      if (!window.confirm("Stop the active run? In-flight work may be abandoned.")) return;
-      try {
-        const result = await postJson("/api/run/stop", {});
-        setControlMessage(`Run is now ${result.status}.`, "ok");
-        await loadHome();
-      } catch (error) {
-        setControlMessage(`Stop rejected: ${error.message}`, "error");
-      }
+  const bindControls = () => {
+    bindRunControls("");
+    bindRunControls("runs-");
+
+    document.querySelectorAll("[data-tree-mode]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const mode = btn.dataset.treeMode;
+        if (mode === "live") {
+          if (!(await showConfirm("Switch decision tree to LIVE? It will start acting on predictions."))) return;
+        }
+        try {
+          const res = await postJson("/api/tree/mode", { mode, confirm: mode === "live" });
+          toast(`Tree mode: ${res.mode}`, "ok");
+          await loadTree();
+        } catch (e) { toast(`Mode change failed: ${e.message}`, "error"); }
+      });
     });
+    const retrainBtn = $("tree-retrain");
+    if (retrainBtn) {
+      retrainBtn.addEventListener("click", async () => {
+        const msg = $("tree-retrain-msg");
+        if (msg) { msg.textContent = "Retraining…"; msg.className = "control-message"; }
+        try {
+          const res = await postJson("/api/tree/retrain", {});
+          const text = `Retrained: accuracy ${res.accuracy ?? "n/a"}`;
+          if (msg) { msg.textContent = text; msg.className = "control-message ok"; }
+          toast(text, "ok");
+          await loadTree();
+        } catch (e) {
+          const text = `Retrain failed: ${e.message}`;
+          if (msg) { msg.textContent = text; msg.className = "control-message error"; }
+          toast(text, "error");
+        }
+      });
+    }
 
     const mock = async (action) => {
       const provider = $("mock-provider").value;
@@ -1944,6 +2268,7 @@
     $("theme-toggle").addEventListener("click", () => {
       document.documentElement.classList.toggle("light");
       try { localStorage.setItem("eg-theme", document.documentElement.classList.contains("light") ? "light" : "dark"); } catch (e) {}
+      if (state.lastLatency) drawChart(state.lastLatency);
     });
     try { if (localStorage.getItem("eg-theme") === "light") document.documentElement.classList.add("light"); } catch (e) {}
 

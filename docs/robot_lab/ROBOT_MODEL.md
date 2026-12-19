@@ -7,24 +7,26 @@ The model is a simulation baseline, not a validated physical robot.
 ## Kinematic chain
 
 ```text
-base_link (fixed, 180 mm base)
+base_link (fixed, 140 mm base)
   J1_base          revolute +Z      -170° … 170°
   shoulder_link
   J2_shoulder      revolute +Y      -90° … 120°
-  upper_arm_link   L1 = 0.35 m
+  upper_arm_link   L1 = 0.24 m
   J3_elbow         revolute +Y      -150° … 150°
-  forearm_link     L2 = 0.30 m
+  forearm_link     L2 = 0.20 m
   J4_wrist_roll    revolute +X      -180° … 180°
   wrist_roll_link
   J5_wrist_pitch   revolute +Y      -120° … 120°
   wrist_pitch_link
   J6_wrist_yaw     revolute +X      -180° … 180°
   wrist_yaw_link
-  tool_flange      fixed, wrist assembly total 0.16 m
+  tool_flange      fixed, wrist assembly total 0.12 m
 ```
 
-- Nominal reach: 0.35 + 0.30 + 0.16 = **0.81 m** to the flange; the tool tip is
+- Nominal reach: 0.24 + 0.20 + 0.12 = **0.56 m** to the flange; the tool tip is
   a further 0.085 m along the flange +X axis.
+- Visual geometry uses rounded light-grey links and orange spherical joint caps
+  (under 8 cm). Collision geometry uses simple boxes and cylinders.
 - Joint velocity limits: 2.0, 2.0, 2.5, 3.0, 3.0, 3.5 rad/s.
 - Joint effort limits: 180, 180, 120, 55, 45, 35 N·m.
 - URDF: `src/edgegrip/simulation/assets/urdf/edgegrip_arm_v2.urdf`.
@@ -60,12 +62,12 @@ friction, dimensions and a handle width used for grasp opening:
 
 | Tool | L × W × H (m) | Mass | Handle width |
 |---|---|---|---|
-| Screwdriver | 0.20 × 0.032 × 0.030 | 0.12 kg | 32 mm |
-| Wrench | 0.22 × 0.040 × 0.014 | 0.28 kg | 20 mm |
-| Hammer | 0.30 × 0.120 × 0.035 | 0.75 kg | 28 mm |
-| Pliers | 0.18 × 0.055 × 0.020 | 0.20 kg | 22 mm |
-| Adjustable wrench | 0.25 × 0.052 × 0.018 | 0.36 kg | 26 mm |
-| Spanner | 0.24 × 0.038 × 0.012 | 0.24 kg | 20 mm |
+| Screwdriver | 0.16 × 0.028 × 0.026 | 0.12 kg | 28 mm |
+| Wrench | 0.18 × 0.032 × 0.014 | 0.28 kg | 18 mm |
+| Hammer | 0.24 × 0.095 × 0.030 | 0.75 kg | 24 mm |
+| Pliers | 0.16 × 0.050 × 0.018 | 0.20 kg | 20 mm |
+| Adjustable wrench | 0.21 × 0.046 × 0.016 | 0.36 kg | 22 mm |
+| Spanner | 0.20 × 0.036 × 0.012 | 0.24 kg | 18 mm |
 
 Generate or refresh the tool URDF files after editing the catalog:
 
@@ -77,12 +79,15 @@ python -m edgegrip.robot_lab.assets_build
 
 | Property | Value |
 |---|---|
-| Table | 0.90 m × 0.56 m, top at z = 0.75 m |
-| Arm base | (-0.30, -0.05, 0.75) m |
-| Planning workspace | x -0.20…0.38, y -0.28…0.28, z 0.755…1.20 m |
-| Nominal reach | 0.81 m to the flange |
+| Table | 0.90 m × 0.60 m, top at z = 0.75 m |
+| Tray | 0.64 × 0.38 m, centre (0.0, 0.11) m, tools at least 8 cm apart |
+| Arm base | (0.0, 0.42, 0.75) m on a pedestal at the back table edge |
+| Planning workspace | x -0.40…0.40, y -0.28…0.28, z 0.755…1.20 m |
+| Nominal reach | 0.56 m to the flange |
 | Obstacles | back rail and a divider, each an AABB |
-| Camera | 640×480, 58° FOV, eye (0.06, -0.62, 1.34), table target |
+| Top-down perception camera | 640×480, 58° FOV, eye (0.0, 0.0, 1.36), target (0.0, 0.0, 0.75) |
+| Overview camera | 640×480, 46° FOV, three-quarter table view |
+| Named poses | `home` (parked behind the base, outside top-down view), `ready` (raised, elbow bent) |
 
 Reachability requires both the workspace XY bounds and a radius between 0.10 m
 and `max_reach - 0.03 m` from the base. A pose inside the box can still be

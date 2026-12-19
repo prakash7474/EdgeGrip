@@ -76,12 +76,12 @@ def test_urdf_loading_and_validation(model):
     spec = load_robot_spec()
     assert spec.payload_target_kg == 2.0
     dims = spec.dimensions_m
-    assert dims["base_diameter"] == 0.18
-    assert dims["upper_arm_length"] == 0.35
-    assert dims["forearm_length"] == 0.30
-    assert dims["wrist_assembly_length"] == 0.16
+    assert dims["base_diameter"] == 0.14
+    assert dims["upper_arm_length"] == 0.24
+    assert dims["forearm_length"] == 0.20
+    assert dims["wrist_assembly_length"] == 0.12
     assert abs(
-        dims["upper_arm_length"] + dims["forearm_length"] + dims["wrist_assembly_length"] - 0.81
+        dims["upper_arm_length"] + dims["forearm_length"] + dims["wrist_assembly_length"] - 0.56
     ) < 1e-9
     assert ARM_URDF.exists() and all(path.exists() for path in GRIPPER_URDFS.values())
 
@@ -122,8 +122,8 @@ def test_forward_kinematics_matches_urdf_chain(kinematics):
     assert result.flange[:3, 0] == pytest.approx([0.0, 0.0, -1.0], abs=1e-3)
     # Zero pose: arm extends along +X from the base.
     zero = kinematics.forward((0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
-    assert zero.tip_position[0] == pytest.approx(BASE[0] + 0.35 + 0.30 + 0.16 + 0.085, abs=1e-6)
-    assert zero.tip_position[2] == pytest.approx(BASE[2] + 0.295, abs=1e-6)
+    assert zero.tip_position[0] == pytest.approx(BASE[0] + 0.24 + 0.20 + 0.12 + 0.085, abs=1e-6)
+    assert zero.tip_position[2] == pytest.approx(BASE[2] + 0.18, abs=1e-6)
     # Jacobian has six columns and finite values.
     jac = kinematics.jacobian(HOME)
     assert jac.shape == (6, 6)
@@ -137,7 +137,7 @@ def test_forward_kinematics_matches_urdf_chain(kinematics):
         (0.005, 0.045, 0.768),
         (0.100, -0.145, 0.768),
         (0.160, 0.030, 0.868),
-        (0.205, -0.105, 0.968),
+        (0.160, -0.060, 0.920),
     ],
 )
 def test_inverse_kinematics_reaches_workspace_targets(kinematics, target):
@@ -348,7 +348,7 @@ def test_pick_and_place_planning_is_collision_free(kinematics, checker):
     assert pick.ok, pick.reasons
     assert len(pick.waypoints) == 3
     assert not checker.check_path(pick.path).collides
-    place = plan_place(planner, pick.waypoints[-1], PlacePose(0.20, 0.05, 0.795, yaw=0.3))
+    place = plan_place(planner, pick.waypoints[-1], PlacePose(0.15, 0.02, 0.795, yaw=0.3))
     assert place.ok, place.reasons
     assert not checker.check_path(place.path).collides
 
