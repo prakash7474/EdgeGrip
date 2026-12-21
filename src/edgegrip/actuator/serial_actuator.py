@@ -108,6 +108,8 @@ class SerialActuator(Actuator):
 
             deadline = time.monotonic() + self.timeout
             while True:
+                if self._closed:
+                    return self._transport_failure(cid, command, parameters, "closed", sent_at, sent_perf)
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     break

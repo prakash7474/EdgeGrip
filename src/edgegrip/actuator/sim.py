@@ -131,8 +131,24 @@ class SimActuator(Actuator):
 
     def heartbeat(self, *, command_id: str | None = None) -> ActuationResult:
         started = time.perf_counter()
-        for _ in range(4):
-            self._p.stepSimulation(physicsClientId=self._client)
+        try:
+            for _ in range(4):
+                self._p.stepSimulation(physicsClientId=self._client)
+        except Exception:  # pragma: no cover - depends on environment
+            finished = time.perf_counter()
+            return ActuationResult(
+                command_id=command_id or new_command_id(),
+                action="heartbeat",
+                parameters={},
+                acked=False,
+                reason="sim_error",
+                detail="simulation step failed",
+                sent_at=utc_now_iso(),
+                acked_at=utc_now_iso(),
+                latency_ms=round((finished - started) * 1000.0, 3),
+                sent_perf=started,
+                acked_perf=finished,
+            )
         return self._result(command_id, "heartbeat", {}, started)
 
     # ------------------------------------------------------------------ state
